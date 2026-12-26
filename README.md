@@ -1,12 +1,39 @@
-# AnnaSeed · 半自动做种壳（v0.2.0）
+# AnnaSeed · Anna's Archive 半自动做种壳（BT 保种 / 磁力下载做种）
 
-仓库：<https://github.com/Ningqifeng2026/AnnaSeed> ｜ 下载：<https://github.com/Ningqifeng2026/AnnaSeed/releases> ｜ 许可证：[MIT](LICENSE)
+[![Release](https://img.shields.io/github/v/release/Ningqifeng2026/AnnaSeed?style=flat-square)](https://github.com/Ningqifeng2026/AnnaSeed/releases)
+[![Downloads](https://img.shields.io/github/downloads/Ningqifeng2026/AnnaSeed/total?style=flat-square)](https://github.com/Ningqifeng2026/AnnaSeed/releases)
+[![License](https://img.shields.io/badge/license-MIT-blue?style=flat-square)](LICENSE)
+[![Platform](https://img.shields.io/badge/platform-Windows%20x64-0078d4?style=flat-square&logo=windows)](https://github.com/Ningqifeng2026/AnnaSeed/releases)
+[![Stars](https://img.shields.io/github/stars/Ningqifeng2026/AnnaSeed?style=flat-square)](https://github.com/Ningqifeng2026/AnnaSeed/stargazers)
+[![Python](https://img.shields.io/badge/python-3.12-3776ab?style=flat-square&logo=python&logoColor=white)](https://www.python.org/)
+[![libtorrent](https://img.shields.io/badge/libtorrent-2.1.3-1f6f43?style=flat-square)](https://www.libtorrent.org/)
+
+[项目主页](https://ningqifeng2026.github.io/AnnaSeed/) ｜ [下载 Releases](https://github.com/Ningqifeng2026/AnnaSeed/releases) ｜ [English](#english) ｜ 许可证 [MIT](LICENSE)
 
 给 Anna's Archive 做种项目做的一个 **纯本地、单 exe、半自动** 的小工具：
 
 > 拉取 ATor 的 `swarm_triage` 数据 → 按你选的方案/预算生成推荐 → **你勾选确认** → 内置 BT 引擎（libtorrent）下载 → 完成后长期做种。
 
 不打包 qBittorrent，也不依赖它：BT 内核直接内嵌 `libtorrent`（BSD-3），exe 约 36 MB（含托盘依赖 pystray + Pillow）。
+
+![AnnaSeed 控制台：设置 → 选种 → 开始做种](docs/screenshot-main.png)
+
+> 更多截图见 `docs/`： [`screenshot-tasks.png`](docs/screenshot-tasks.png)（任务面板）、[`screenshot-net.png`](docs/screenshot-net.png)（网络状态）、[`screenshot-consent.png`](docs/screenshot-consent.png)（首次知情同意）。
+
+## English
+
+**AnnaSeed** — a local, single-exe, semi-automatic **seeding shell** for the **Anna's Archive** preservation effort, driven by [Project-ELYX/ATor](https://github.com/Project-ELYX/ATor)'s `swarm_triage.json`.
+
+It recommends **endangered torrents (1–5 seeders)**, lets you confirm, downloads with an embedded **libtorrent** engine and **seeds indefinitely** (no ratio cap). Dead torrents (0 seeders) are never offered.
+
+- 5 selection strategies: `mixed-rescue` / `danger-first` / `anna-formula` / `smallest-first` / `biggest-impact`
+- Your choice of disk budget, save path, upload/download limits, max concurrent downloads, listen port
+- System tray, single-instance mutex, one-click port reachability self-test, per-task rescue statistics
+- Pure local: no telemetry, console binds `127.0.0.1` only · Windows x64 · Python 3.12 + libtorrent 2.1.3 · MIT
+
+**Download**: [Releases](https://github.com/Ningqifeng2026/AnnaSeed/releases) → `AnnaSeed.exe` → run → accept the consent notice → *生成推荐列表* → *开始做种选中项*.
+
+> Seeding means uploading. Anna's Archive torrents are mostly copyrighted works; use this tool only where you understand and accept the legal risk. See [安全与法律提醒](#安全与法律提醒请务必读).
 
 ## v0.2.0 新增（本次）
 
@@ -149,7 +176,10 @@ annaseed/
 │   ├─ test_restart.py    断点恢复测试
 │   ├─ test_rescue.py     救治统计逻辑（伪造做种者变化，不联网）
 │   └─ test_port_open.py  端口可达性正例验证（本机开临时监听再外部探测）
+├─ docs/           界面截图 + GitHub Pages 主页（index.html）+ 社交预览图
 ├─ .gitignore
+├─ LICENSE         MIT
+├─ CHANGELOG.md
 ├─ build.ps1
 ├─ requirements.txt
 └─ README.md
@@ -190,6 +220,34 @@ python tests/test_restart.py http://127.0.0.1:8765 phase1   # 再 phase2
 - 「救治记录」依赖 ATor 数据每 2 小时刷新一次；数据里的 `live_seeders` 统计口径是抓取时点的 tracker/DHT 观测，可能与我们本机实际看到的略有出入。
 - 端口自检依赖第三方服务 check-host.net，它不可达时测试会返回错误（不影响做种本身）。
 - 未做代码签名：Windows SmartScreen 可能提示“未知发布者”。
+
+---
+
+## 常见问题（FAQ）
+
+**AnnaSeed 是什么？和 qBittorrent 有什么区别？**
+AnnaSeed 是专门给 Anna's Archive 做种项目（ATor）做的“推荐 → 确认 → 下载 → 长期做种”专用外壳：它会按 ATor 的 `swarm_triage` 数据挑出只剩 1–5 个做种者的濒危种子并按空间预算排好，你只需勾选确认。qBittorrent 是通用下载器，需要自己找种子、自己判断哪个该保；AnnaSeed 不需要另装 qBittorrent（libtorrent 内核已内嵌）。
+
+**什么是做种（seeding）/ 保种？**
+下载完成后继续把文件分块上传给其他下载者。只下载不做种，资源就还是只有 1–2 个源；持续做种才能让濒危资源恢复健康（≥6 个做种者算健康）。
+
+**为什么推荐列表里没有“死种”？**
+死种（0 个做种者）没有可用数据源，加磁力也下不动，只能等原持有者重新上线或网盘离线；因此工具永远排除死种，只推 1–5 个做种者的可救资源。
+
+**做种要做多久？有没有比率上限？**
+没有 ratio / 时间上限，下载完就一直做种；关掉浏览器后程序驻留系统托盘继续跑，退出时会保存断点（resume），下次启动自动续上。
+
+**端口测试显示不可达 / 一直 0 个入站连接怎么办？**
+多半是双重 NAT 或防火墙：在路由器把 BT 监听端口（默认 6881，TCP+UDP）映射到本机，或确认 UPnP/NAT-PMP 已开启；页面「网络状态」卡片会显示 UPnP 状态和入站计数。
+
+**它在联网时都访问哪些地址？**
+只访问 ATor 的数据地址（raw.githubusercontent.com / cdn.jsdelivr.net）、你 BT 网络里的 tracker/peer，以及端口自检用到的 ipify / icanhazip / ifconfig.me / check-host.net。没有任何统计上报。
+
+**怎么彻底卸载？**
+删除 exe 和 `%LOCALAPPDATA%\AnnaSeed`（数据、断点、缓存都在这里），如勾选过开机自启再去「任务管理器 → 启动」或注册表 `HKCU\...\Run` 删掉 `AnnaSeed` 项。
+
+**和 Anna's Archive 官方 / ATor 是什么关系？**
+非官方、第三方社区工具，只读取 ATor 公开发布的 `swarm_triage.json` 数据；不内置任何种子，不托管任何内容。
 
 ---
 

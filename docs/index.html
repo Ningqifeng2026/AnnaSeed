@@ -1,0 +1,154 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AnnaSeed — Anna's Archive 半自动做种壳（本地 · 单文件 exe · MIT）</title>
+<meta name="description" content="AnnaSeed：给 Anna's Archive / ATor 做种项目用的纯本地半自动做种壳。拉取 swarm_triage 数据 → 推荐 1–5 个做种者的濒危种子 → 你确认 → libtorrent 下载并长期做种。Windows 单文件 exe，自选预算/方案/限速/目录，MIT 开源。">
+<meta name="keywords" content="AnnaSeed, Anna's Archive, 安娜的档案, 做种, 保种, seeding, ATor, swarm_triage, libtorrent, BitTorrent, 磁力, magnet">
+<link rel="canonical" href="https://ningqifeng2026.github.io/AnnaSeed/">
+<meta property="og:type" content="website">
+<meta property="og:title" content="AnnaSeed — Anna's Archive 半自动做种壳">
+<meta property="og:description" content="纯本地 · 单文件 exe · 推荐 → 确认 → 下载 → 长期做种。给 Anna's Archive 做种项目用的半自动 BT 做种工具。">
+<meta property="og:url" content="https://ningqifeng2026.github.io/AnnaSeed/">
+<meta property="og:image" content="https://ningqifeng2026.github.io/AnnaSeed/social-preview.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ccircle cx='32' cy='32' r='30' fill='%232563eb'/%3E%3Ctext x='32' y='45' font-size='38' font-family='Arial' font-weight='bold' fill='white' text-anchor='middle'%3EA%3C/text%3E%3C/svg%3E">
+<style>
+  :root{
+    --bg:#0b1220; --bg2:#101a2e; --card:#121d33; --line:#22304d;
+    --fg:#e6edf7; --muted:#93a4bf; --accent:#60a5fa; --accent2:#2563eb;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:linear-gradient(180deg,var(--bg) 0%,var(--bg2) 100%);color:var(--fg);
+       font:16px/1.7 -apple-system,"Segoe UI","Microsoft YaHei",system-ui,sans-serif;}
+  a{color:var(--accent);text-decoration:none}
+  a:hover{text-decoration:underline}
+  .wrap{max-width:980px;margin:0 auto;padding:0 22px}
+  header{padding:56px 0 26px}
+  .brand{display:flex;align-items:center;gap:14px}
+  .logo{width:46px;height:46px;border-radius:50%;background:var(--accent2);display:flex;align-items:center;justify-content:center;
+        font-weight:800;font-size:26px;color:#fff;flex:none}
+  h1{font-size:38px;margin:14px 0 6px;letter-spacing:.5px}
+  .sub{font-size:20px;color:#9ecbff;margin:0 0 10px}
+  .lead{color:var(--muted);max-width:760px;margin:0 0 22px}
+  .btns{display:flex;flex-wrap:wrap;gap:12px}
+  .btn{display:inline-block;padding:11px 20px;border-radius:9px;font-weight:600;border:1px solid var(--accent2);
+       background:var(--accent2);color:#fff}
+  .btn.ghost{background:transparent;border-color:var(--line);color:var(--fg)}
+  .btn:hover{text-decoration:none;filter:brightness(1.12)}
+  .shot{margin:34px 0 10px;border:1px solid var(--line);border-radius:12px;overflow:hidden;box-shadow:0 20px 60px rgba(0,0,0,.45)}
+  .shot img{display:block;width:100%;height:auto}
+  .cap{color:var(--muted);font-size:13px;text-align:center;margin-top:8px}
+  section{padding:34px 0 6px}
+  h2{font-size:24px;margin:0 0 14px}
+  .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:14px}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px 18px}
+  .card h3{margin:0 0 8px;font-size:16px;color:#dbeafe}
+  .card p{margin:0;color:var(--muted);font-size:14.5px}
+  ol.steps li{margin:8px 0;color:#cbd5e1}
+  code{background:#0d1729;border:1px solid var(--line);border-radius:6px;padding:1px 6px;font-size:14px}
+  pre{background:#0d1729;border:1px solid var(--line);border-radius:10px;padding:14px 16px;overflow:auto;font-size:14px}
+  details{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px 16px;margin:8px 0}
+  summary{cursor:pointer;font-weight:600;color:#dbeafe}
+  details p{color:var(--muted);margin:8px 0 2px}
+  .warn{border-left:3px solid #f59e0b;background:#1b1a12;border-radius:8px;padding:12px 16px;color:#fcd9a0;font-size:14.5px}
+  footer{border-top:1px solid var(--line);margin-top:40px;padding:22px 0 44px;color:var(--muted);font-size:13.5px}
+  .en{color:var(--muted)}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header>
+  <div class="brand"><div class="logo">A</div><span>AnnaSeed</span></div>
+  <h1>AnnaSeed · Anna's Archive 半自动做种壳</h1>
+  <p class="sub">纯本地 · 单文件 exe · 自选预算 / 方案 / 限速 / 目录 · MIT 开源</p>
+  <p class="lead">
+    给 <strong>Anna's Archive 做种项目</strong>（<a href="https://github.com/Project-ELYX/ATor">Project-ELYX/ATor</a>）用的 Windows 小工具：
+    拉取 ATor 的 <code>swarm_triage</code> 数据 → 按你选的方案和空间预算推荐<strong>只剩 1–5 个做种者的濒危种子</strong>（死种永不入选）→
+    <strong>你勾选确认</strong> → 内置 libtorrent 引擎下载 → 完成后<strong>长期做种</strong>（不设比率上限）。
+  </p>
+  <div class="btns">
+    <a class="btn" href="https://github.com/Ningqifeng2026/AnnaSeed/releases/latest">下载 AnnaSeed.exe（Windows x64 · 34 MB）</a>
+    <a class="btn ghost" href="https://github.com/Ningqifeng2026/AnnaSeed">GitHub 源码</a>
+    <a class="btn ghost" href="https://github.com/Ningqifeng2026/AnnaSeed/releases">更新日志 / 历史版本</a>
+  </div>
+  <div class="shot"><img src="screenshot-main.png" alt="AnnaSeed 控制台界面：设置、选种推荐列表、开始做种"></div>
+  <div class="cap">AnnaSeed 控制台：1 设置 → 2 选种（推荐列表）→ 3 我的任务 → 4 救治记录 → 网络状态（端口自检）</div>
+</header>
+
+<section>
+  <h2>它能做什么</h2>
+  <div class="grid">
+    <div class="card"><h3>🎯 选种：5 种方案 × 2 种范围</h3><p>混合推荐 / 最危险优先 / 按 Anna 评分 / 小的优先 / 大的优先；范围可选「只选濒危（1–2 个做种者）」或「濒危 + 勉强（1–5 个）」。死种（0 做种者）永远排除。</p></div>
+    <div class="card"><h3>💾 空间预算你自己定</h3><p>给出预算（GB），工具按方案贪心挑满；每个任务记录保存位置，随时暂停/移除/重试。</p></div>
+    <div class="card"><h3>⚡ 内置 BT 引擎（libtorrent）</h3><p>不依赖 qBittorrent 或任何外部下载器：磁力解析 → 元数据 → 下载 → 长期做种一步到位；上传/下载限速、并发下载数、监听端口都能改。</p></div>
+    <div class="card"><h3>🔁 断点续传</h3><p>每 60 秒 + 退出时保存 resume 数据，重启后接着做种不用重新校验。</p></div>
+    <div class="card"><h3>📡 网络诊断</h3><p>UPnP/NAT-PMP 状态、入站连接计数（累计 + 最近 10 分钟）、一键端口可达性测试（check-host 外部回连）。</p></div>
+    <div class="card"><h3>🏥 救治统计</h3><p>记录加入时做种者数；数据刷新后自动统计「脱离危险档」「已救活」——纯本机统计，无上报。</p></div>
+    <div class="card"><h3>🖥️ 托盘 + 单实例</h3><p>关掉浏览器后驻留系统托盘继续做种；再次双击 exe 直接打开已在运行的控制台，不会重复启动。</p></div>
+    <div class="card"><h3>🔒 纯本地，无遥测</h3><p>控制台只监听 127.0.0.1；只访问 ATor 数据地址、BT 网络与端口自检用的公开服务；不收集、不上报任何信息。</p></div>
+  </div>
+</section>
+
+<section>
+  <h2>三步上手</h2>
+  <ol class="steps">
+    <li>从 <a href="https://github.com/Ningqifeng2026/AnnaSeed/releases/latest">Releases</a> 下载 <code>AnnaSeed.exe</code> 双击运行（免安装；未签名，SmartScreen 提示请选「更多信息 → 仍要运行」）。</li>
+    <li>浏览器自动打开本地控制台：读完「开始之前，请先看这 4 件事」点同意 → 在 <strong>1 · 设置</strong> 里填空间预算、保存位置、上传限速 → 保存。</li>
+    <li>在 <strong>2 · 选种</strong> 点「生成推荐列表」→ 勾选 → 「开始做种选中项」；之后在 <strong>3 · 我的任务</strong> 看进度即可。</li>
+  </ol>
+  <details>
+    <summary>命令行参数 &amp; 数据目录</summary>
+    <p><code>AnnaSeed.exe [--no-browser] [--autostart] [--port 8765] [--data-dir D:\AnnaSeed] [--version]</code></p>
+    <p>数据目录默认 <code>%LOCALAPPDATA%\AnnaSeed</code>，里面是 <code>settings.json</code> / <code>state.json</code> / <code>resume\&lt;btih&gt;.bin</code> / <code>cache\swarm_triage.json</code>。</p>
+  </details>
+</section>
+
+<section>
+  <h2>常见问题</h2>
+  <details><summary>AnnaSeed 和 qBittorrent 有什么区别？</summary><p>AnnaSeed 是专门给做种项目用的“推荐 → 确认 → 下载 → 长期做种”专用外壳：按 ATor 数据挑出只剩 1–5 个做种者的濒危种子并排好序，你只需勾选确认；libtorrent 内核已内嵌，<strong>不需要再装 qBittorrent</strong>。</p></details>
+  <details><summary>为什么推荐列表里没有死种？</summary><p>死种（0 个做种者）没有可用数据源，加磁力也下不动，只能等原持有者上线；所以工具永远排除死种，只推“还有救”的资源。</p></details>
+  <details><summary>要做种多久？有比率上限吗？</summary><p>没有 ratio / 时间上限，下载完就一直做种。浏览器关掉后程序驻留托盘继续跑；退出时保存断点，下次启动自动续上。</p></details>
+  <details><summary>端口测试不通 / 入站连接一直是 0？</summary><p>多半是双重 NAT 或防火墙：在路由器把 BT 监听端口（默认 6881，TCP+UDP）映射到本机，或确认 UPnP/NAT-PMP 已开启。</p></details>
+  <details><summary>和 Anna's Archive 官方、ATor 是什么关系？</summary><p>非官方第三方社区工具，只读取 ATor 公开发布的 <code>swarm_triage.json</code>；不内置任何种子，不托管任何内容。</p></details>
+  <details><summary>怎么卸载？</summary><p>删除 exe 和 <code>%LOCALAPPDATA%\AnnaSeed</code>；如勾选过开机自启，到「任务管理器 → 启动」关闭或删除注册表 <code>HKCU\...\Run</code> 下的 <code>AnnaSeed</code> 项。</p></details>
+</section>
+
+<section>
+  <h2>English</h2>
+  <p class="en"><strong>AnnaSeed</strong> is a local, single-exe, semi-automatic seeding shell for the Anna's Archive preservation effort, driven by Project-ELYX/ATor's <code>swarm_triage.json</code>. It recommends endangered torrents with 1–5 seeders, lets you confirm, downloads with an embedded libtorrent engine and seeds indefinitely. No telemetry; localhost-only console; Windows x64; MIT licensed.</p>
+  <p class="en"><a href="https://github.com/Ningqifeng2026/AnnaSeed/releases/latest">Download</a> · <a href="https://github.com/Ningqifeng2026/AnnaSeed#english">README (English section)</a></p>
+</section>
+
+<section>
+  <h2>风险提醒</h2>
+  <div class="warn">
+    做种即上传 / 传播文件。Anna's Archive 的种子大多为受版权保护的作品，在部分司法辖区可能构成侵权甚至承担刑事责任。
+    本工具不内置种子、不托管内容，仅供个人学习与自用；是否参与以及后果由使用者自行判断并承担。
+  </div>
+</section>
+
+<footer>
+  <div>AnnaSeed · MIT License · <a href="https://github.com/Ningqifeng2026/AnnaSeed">github.com/Ningqifeng2026/AnnaSeed</a> · 数据来源 <a href="https://github.com/Project-ELYX/ATor">Project-ELYX/ATor</a></div>
+</footer>
+
+</div>
+<script type="application/ld+json">
+{
+  "@context":"https://schema.org",
+  "@type":"SoftwareApplication",
+  "name":"AnnaSeed",
+  "operatingSystem":"Windows 10/11 (x64)",
+  "applicationCategory":"UtilitiesApplication",
+  "softwareVersion":"0.2.0",
+  "license":"https://opensource.org/licenses/MIT",
+  "offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},
+  "downloadUrl":"https://github.com/Ningqifeng2026/AnnaSeed/releases",
+  "codeRepository":"https://github.com/Ningqifeng2026/AnnaSeed",
+  "description":"纯本地半自动做种壳：拉取 ATor 的 swarm_triage 数据，推荐 1–5 个做种者的濒危种子，用户确认后由 libtorrent 下载并长期做种。"
+}
+</script>
+</body>
+</html>
