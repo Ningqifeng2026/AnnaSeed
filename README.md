@@ -1,6 +1,6 @@
 # AnnaSeed · 半自动做种壳（v0.2.0）
 
-仓库：<https://github.com/Ningqifeng2026/AnnaSeed> ｜ 下载：<https://github.com/Ningqifeng2026/AnnaSeed/releases>
+仓库：<https://github.com/Ningqifeng2026/AnnaSeed> ｜ 下载：<https://github.com/Ningqifeng2026/AnnaSeed/releases> ｜ 许可证：[MIT](LICENSE)
 
 给 Anna's Archive 做种项目做的一个 **纯本地、单 exe、半自动** 的小工具：
 
@@ -200,4 +200,4 @@ python tests/test_restart.py http://127.0.0.1:8765 phase1   # 再 phase2
 - 控制台只绑 `127.0.0.1`，没有鉴权（同机其它进程可访问它的 API）；不在多用户机器上使用。
 - 没有代码签名（见上）。
 - 数据版权归 Project-ELYX/ATor 的数据来源方；本工具没有复用其前端代码（ATor 仓库当前无 LICENSE 文件），仅读取它公开发布的 `swarm_triage.json`。
-- 本仓库未附 LICENSE 文件（默认保留所有权利）；如要以 MIT / Apache-2.0 等协议开源，请自行添加。
+- 本仓库以 **MIT License** 开源，见 [LICENSE](LICENSE)；再分发或修改时请保留版权与许可声明。
