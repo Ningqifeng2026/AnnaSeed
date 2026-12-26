@@ -1,5 +1,18 @@
 # 更新日志 / Changelog
 
+## v0.4.0 — 2026-12-26
+
+**国际化 / Internationalization / Локализация**
+
+- **完整英文 / 俄文本地化**：网页控制台、CLI（`--help` 与错误提示）、运行日志、托盘菜单、PBH 兼容层日志、错误与原因文案、数据源警告全部支持 简体中文 / English / Русский
+- **语言设置 `lang`**（`auto` / `zh` / `en` / `ru`，默认 `auto`）：启动时依次读取 `ANNASEED_LANG` / `LC_ALL` / `LC_MESSAGES` / `LANG` → Windows 界面语言 → `locale`；中文→`zh`、俄语→`ru`、其它→`en`
+- 控制台右上角新增语言选择框，保存后自动按新语言重载页面；`ANNASEED_LANG` 可对 CLI 与程序强制指定语言
+- 数据层本地化：`DataStore` 保留机器可读的 `warning_key` / `warning_args` 并按当前语言渲染；数据来源、策略/范围/危险等级名称、任务状态均随语言切换
+- GitHub Pages 主页改为三语版（中文 / English / Русский，带语言切换与自动检测）；README 新增 [README.en.md](README.en.md) 与 [README.ru.md](README.ru.md)
+- 新增 `tests/test_i18n.py`：消息表完整性与占位符一致性校验、en/ru 表无 CJK 残留、数据视图本地化、应用语言切换、zh/en/ru 服务端渲染页面检查
+- `server_version` 改为上报应用版本；User-Agent 更新为 `AnnaSeed/0.4`
+- 中文界面与原有设置完全兼容（无 `lang` 字段的旧 `settings.json` 按 `auto` 处理）
+
 ## v0.3.1 — 2026-12-26
 
 - 数据源优先加入中文镜像站 `saveanna.org/data/swarm_triage.json`（完整 ATor JSON 直连地址）。

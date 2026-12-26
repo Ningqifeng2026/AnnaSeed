@@ -8,7 +8,7 @@
 [![Python](https://img.shields.io/badge/python-3.12-3776ab?style=flat-square&logo=python&logoColor=white)](https://www.python.org/)
 [![libtorrent](https://img.shields.io/badge/libtorrent-2.1.3-1f6f43?style=flat-square)](https://www.libtorrent.org/)
 
-[项目主页](https://ningqifeng2026.github.io/AnnaSeed/) ｜ [下载 Releases](https://github.com/Ningqifeng2026/AnnaSeed/releases) ｜ [English](#english) ｜ 许可证 [MIT](LICENSE)
+[项目主页](https://ningqifeng2026.github.io/AnnaSeed/) ｜ [下载 Releases](https://github.com/Ningqifeng2026/AnnaSeed/releases) ｜ **简体中文** ｜ [English](README.en.md) ｜ [Русский](README.ru.md) ｜ 许可证 [MIT](LICENSE)
 
 给 Anna's Archive 做种项目做的一个 **纯本地、单 exe、半自动** 的小工具：
 
@@ -19,6 +19,25 @@
 ![AnnaSeed 控制台：设置 → 选种 → 开始做种](docs/screenshot-main.png)
 
 > 更多截图见 `docs/`： [`screenshot-tasks.png`](docs/screenshot-tasks.png)（任务面板）、[`screenshot-net.png`](docs/screenshot-net.png)（网络状态）、[`screenshot-consent.png`](docs/screenshot-consent.png)（首次知情同意）。
+
+## 界面语言 / Language（v0.4.0）
+
+界面、CLI 帮助、日志、报错、数据源提示和文档都支持 **简体中文 / English / Русский**。
+
+- **自动检测（默认）**：`lang` 设置默认 `auto`。启动时依次读取 `ANNASEED_LANG` / `LC_ALL` / `LC_MESSAGES` / `LANG`、Windows 界面语言（`GetUserDefaultUILanguage`）、Python `locale`；中文→`zh`，俄语→`ru`，其它→`en`。
+- **界面内切换**：控制台右上角的语言选择框（`auto` / `zh` / `en` / `ru`），保存后页面自动以新语言重载，写入 `settings.json` 的 `"lang"`。
+- **不改设置强制指定语言**：设置环境变量 `ANNASEED_LANG=en`（或 `ru` / `zh`），同时影响 `--help` 和 CLI 提示。
+- 数据来源（内置基线 / 本地缓存 / 在线刷新）、警告、策略/范围/危险等级名称和任务状态都由服务端按当前语言渲染，切换语言不会重新下载数据。
+- 中文是默认与兜底语言；缺失翻译时回退中文，再回退英文。
+
+## v0.4.0
+
+- **完整英文 / 俄文本地化**：网页控制台、CLI（`--help`、错误）、日志、托盘菜单、PBH 兼容日志、错误/原因文案、数据源警告。
+- 新增 `lang` 设置（`auto` / `zh` / `en` / `ru`）与系统语言自动检测；控制台右上角语言选择框；`ANNASEED_LANG` 环境变量覆盖。
+- 数据层本地化：`DataStore` 保留机器可读的 `warning_key` / `warning_args`，按当前语言实时渲染；数据来源、策略/范围/危险等级名称与任务状态均本地化。
+- GitHub Pages 主页改为三语版（`docs/index.html`，带语言切换按钮）。
+- 新增 `tests/test_i18n.py`：消息表完整性/占位符一致性校验、en/ru 表无 CJK 残留、数据视图本地化、应用语言切换、zh/en/ru 服务端渲染 HTML 检查。
+- `server_version` 改为上报应用版本号；User-Agent `AnnaSeed/0.4`。
 
 ## English
 
@@ -31,11 +50,14 @@ It recommends **endangered torrents (1–5 seeders)**, lets you confirm, downloa
 - System tray, single-instance mutex, one-click port reachability self-test, per-task rescue statistics
 - Bundled ATor baseline + 11 mirrors, including the Chinese saveanna.org endpoint: a fresh installation remains usable when public hosts are blocked
 - Optional qBittorrent WebUI API v2 for PeerBanHelper: ban peers, sync torrents, add/remove trackers, set limits
+- UI, CLI, logs and errors in **简体中文 / English / Русский** (auto-detected, switchable in the header or via `ANNASEED_LANG`)
 - Pure local: no telemetry, console binds `127.0.0.1` only · Windows x64 · Python 3.12 + libtorrent 2.1.3 · MIT
 
 **Download**: [Releases](https://github.com/Ningqifeng2026/AnnaSeed/releases) → `AnnaSeed.exe` → run → accept the consent notice → *生成推荐列表* → *开始做种选中项*.
 
 > Seeding means uploading. Anna's Archive torrents are mostly copyrighted works; use this tool only where you understand and accept the legal risk. See [安全与法律提醒](#安全与法律提醒请务必读).
+
+Full documentation: [README.en.md](README.en.md) (English) · [README.ru.md](README.ru.md) (Русский)
 
 ## v0.3.1
 
@@ -95,6 +117,8 @@ AnnaSeed.exe [--no-browser] [--autostart] [--port 8765] [--data-dir D:\AnnaSeed]
 - `--autostart`：开机自启模式（不自动打开浏览器；可在页面上勾选「开机自启」，写入 `HKCU\...\Run`）
 - `--port`：指定控制台端口（默认 0 = 随机）
 - `--data-dir`：数据目录（默认 `%LOCALAPPDATA%\AnnaSeed`）
+- `--version`：打印版本号
+- 帮助文本与 CLI 提示会跟随系统语言（或 `ANNASEED_LANG`）显示中文 / English / Русский
 
 ---
 
@@ -202,24 +226,26 @@ annaseed/
 ├─ netcheck.py     端口可达性自检（公网 IP + check-host.net 外部 TCP 探测）
 ├─ qbapi.py         PeerBanHelper 用 qBittorrent WebUI API v2 兼容服务
 ├─ tray.py         系统托盘（pystray + Pillow）
-├─ webui.py        本地 HTTP 服务 + 单页界面（HTML/CSS/JS 内嵌）
+├─ webui.py        本地 HTTP 服务 + 单页界面（HTML/CSS/JS 内嵌，按语言服务端渲染）
+├─ i18n.py         zh/en/ru 消息表、系统语言检测、数据视图本地化、消息表校验
 ├─ data/swarm_triage.baseline.json.gz  exe 内置的完整离线数据基线
 ├─ tests/
 │   ├─ fixtures/swarm_triage.sample.json  离线测试夹具（真实 swarm_triage 的 1/8 确定性抽样，3194 行）
 │   ├─ test_selector.py   读夹具验证 5 方案（离线，任意目录可跑）
 │   ├─ test_offline.py    断网 + 空缓存时验证内置基线和推荐（离线）
 │   ├─ test_qbapi.py      PBH/qBittorrent API 登录、同步、封禁、设置（离线）
+│   ├─ test_i18n.py       消息表、数据视图本地化、语言切换、渲染后的页面（离线）
 │   ├─ test_api.py        对运行中的控制台走一遍 同意→设置→推荐→开始→移除
 │   ├─ test_restart.py    断点恢复测试
 │   ├─ test_rescue.py     救治统计逻辑（伪造做种者变化，不联网）
 │   └─ test_port_open.py  端口可达性正例验证（本机开临时监听再外部探测）
-├─ docs/           界面截图 + GitHub Pages 主页（index.html）+ 社交预览图
+├─ docs/           界面截图 + GitHub Pages 主页（index.html，三语）+ 社交预览图
 ├─ .gitignore
 ├─ LICENSE         MIT
 ├─ CHANGELOG.md
 ├─ build.ps1
 ├─ requirements.txt
-└─ README.md
+├─ README.md / README.en.md / README.ru.md
 ```
 
 > `dist/`、`build/`、`cache/` 已在 `.gitignore` 里；exe 只通过 Releases 分发。
@@ -229,7 +255,7 @@ annaseed/
 ```powershell
 python tests/test_selector.py                        # 离线
 python tests/test_rescue.py                          # 离线
-python -m unittest tests.test_offline tests.test_qbapi -v  # 离线基线 + PBH API
+python -m unittest tests.test_offline tests.test_qbapi tests.test_i18n -v  # 离线基线 + PBH API + i18n
 python -m unittest discover -s tests -v               # 全部自动化测试
 python tests/test_api.py http://127.0.0.1:8765         # 先启动控制台（端口按实际）
 python tests/test_restart.py http://127.0.0.1:8765 phase1   # 再 phase2
@@ -250,6 +276,10 @@ python tests/test_restart.py http://127.0.0.1:8765 phase1   # 再 phase2
   - `test_offline.py`：空缓存 + 强制全部网络失败时，DataStore 与应用启动均加载 25,520 行内置基线，推荐正常，刷新失败保留「离线可用」状态。
   - `test_qbapi.py`：PBH 所需的 qBittorrent API 身份、登录/Cookie、任务/Peer 同步、封禁、偏好设置与 tracker 操作均通过。
   - 打包后的 v0.3.0 exe：使用无效代理模拟完全断网，验证内置基线加载、推荐生成、PBH 服务启动，以及 version / buildInfo / login / torrents 接口。
+- v0.4.0（v0.4.0 exe，37,366,147 字节，SHA-256 `5a284f10a01ca46901264b58ab1426306456d3d48fd65d62edde7d6532c9eca2`）：
+  - `tests/test_i18n.py` 通过（247 个键 × 3 种语言，占位符一致，en/ru 表无中文，zh/en/ru 页面渲染，语言切换）；
+  - exe `--help` 在 `ANNASEED_LANG=en/ru/zh` 下输出对应语言（管道重定向时统一 UTF-8，俄文/中文不乱码）；`--version` 输出 `0.4.0`；
+  - exe 冒烟测试 24 项全过：`ANNASEED_LANG=en` 启动 → 页面标题/`<html lang>`/I18N 注入均为英文且正文无中文；`/api/state` 返回 `lang=en`、英文策略/范围/数据来源；切换 `lang=ru` 返回 `lang_changed=true` 且页面变为俄文；未同意时 `/api/start` 返回俄文报错；PBH 兼容接口 version/login/torrents 正常；切回 `zh` 页面恢复中文；`/api/quit` 正常退出并清理 `runtime.json`。
 
 **未验证 / 已知限制**
 
@@ -290,6 +320,9 @@ AnnaSeed 是专门给 Anna's Archive 做种项目（ATor）做的“推荐 → �
 
 **怎么彻底卸载？**
 删除 exe 和 `%LOCALAPPDATA%\AnnaSeed`（数据、断点、缓存都在这里），如勾选过开机自启再去「任务管理器 → 启动」或注册表 `HKCU\...\Run` 删掉 `AnnaSeed` 项。
+
+**怎么切换界面语言？**
+控制台右上角的语言选择框（auto / 中文 / English / Русский）。`auto` 跟随系统语言（中文→zh，俄语→ru，其它→en）。想对 CLI 和程序强制指定语言，设置环境变量 `ANNASEED_LANG=en`（或 `ru`、`zh`）。
 
 **和 Anna's Archive 官方 / ATor 是什么关系？**
 非官方、第三方社区工具，只读取 ATor 公开发布的 `swarm_triage.json` 数据；不内置任何种子，不托管任何内容。

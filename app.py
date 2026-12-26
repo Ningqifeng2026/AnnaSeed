@@ -19,14 +19,15 @@ import webbrowser
 from collections import deque
 from pathlib import Path
 
+import i18n
 import netcheck
 import tray as tray_mod
-from engine import TorrentEngine, STATE_ZH
-from selector import DataStore, DANGER_ZH, SCOPES, STRATEGIES, recommend
+from engine import TorrentEngine
+from selector import DataStore, danger_labels, recommend, scope_labels, strategy_labels
 
 _DANGER_RANK = {"dead": 0, "critical": 1, "endangered": 2, "healthy": 3}
 
-VERSION = "0.3.1"
+VERSION = "0.4.0"
 APP_NAME = "AnnaSeed"
 RUN_KEY = r"Software\Microsoft\Windows\CurrentVersion\Run"
 
@@ -68,6 +69,7 @@ def _clamp(v, lo, hi, default):
 
 DEFAULTS = {
     "consent": False,
+    "lang": "auto",            # auto / zh / en / ru；auto 按系统语言（非中文/俄语 → 英文）
     "save_path": os.path.join(str(Path.home()), "Downloads", "AnnaSeed"),
     "budget_gb": 50.0,
     "strategy": "mixed-rescue",
@@ -201,6 +203,8 @@ class App:
         if isinstance(loaded, dict):
             self.settings.update({k: v for k, v in loaded.items() if k in DEFAULTS})
         self._sanitize_settings(self.settings)
+        self.version = VERSION
+        self.lang = i18n.resolve_lang(self.settings.get("lang"))
 
         self.state = {"torrents": {}}
         st = _read_json(self.state_path, {})
@@ -212,7 +216,7 @@ class App:
                 rec["phase"] = "pending"
                 rec["activated_at"] = 0.0
 
-        self.data = DataStore(self.cache_dir)
+        self.data = DataStore(self.cache_dir, lang=self.lang)
         # DataStore.__init__ already loads cache or the bundled baseline.
         # Loading again here used to overwrite the baseline's usable status
         # with a misleading "cache missing" error on a fresh installation.
@@ -223,6 +227,7 @@ class App:
             upload_bps=int(self.settings["upload_limit_kb"]) * 1024,
             download_bps=int(self.settings["download_limit_kb"]) * 1024,
             log=self.log,
+            lang=self.lang,
         )
         self.engine.resume_cb = self._on_resume
 
@@ -238,10 +243,14 @@ class App:
         self._pbh_running = None       # (port, bind)，用于检测配置变化
         self._pbh_error = ""
         self._qb_rid = 0
-        self.log("AnnaSeed %s 已启动，数据目录：%s" % (VERSION, self.data_dir))
+        self.log(self.tr("app.log.started", version=VERSION, dir=self.data_dir))
         self.on_data_loaded()
 
     # ------------------------------------------------------------------ log
+    def tr(self, key, **kw):
+        """按当前界面语言取文案。"""
+        return i18n.t(self.lang, key, **kw)
+
     def log(self, msg):
         line = "[%s] %s" % (time.strftime("%H:%M:%S"), msg)
         self.logs.append(line)
@@ -249,6 +258,15 @@ class App:
             print(line, flush=True)
         except Exception:  # noqa: BLE001
             pass
+
+    def set_lang(self, setting):
+        """切换语言（设置项 lang → 实际语言），并同步到数据层与引擎。"""
+        new_lang = i18n.resolve_lang(setting)
+        changed = new_lang != self.lang
+        self.lang = new_lang
+        self.data.set_lang(new_lang)
+        self.engine.lang = new_lang
+        return changed
 
     # ------------------------------------------------------------- settings
     def _sanitize_settings(self, s):
@@ -259,10 +277,11 @@ class App:
         s["metadata_timeout_min"] = int(_clamp(s.get("metadata_timeout_min"), 1, 1440, DEFAULTS["metadata_timeout_min"]))
         s["listen_port"] = int(_clamp(s.get("listen_port"), 1, 65535, DEFAULTS["listen_port"]))
         s["max_items"] = int(_clamp(s.get("max_items"), 1, 2000, DEFAULTS["max_items"]))
-        if s.get("strategy") not in STRATEGIES:
+        if s.get("strategy") not in strategy_labels("zh"):
             s["strategy"] = DEFAULTS["strategy"]
-        if s.get("scope") not in SCOPES:
+        if s.get("scope") not in scope_labels("zh"):
             s["scope"] = DEFAULTS["scope"]
+        s["lang"] = i18n.normalize_lang(s.get("lang")) or "auto"
         sp = str(s.get("save_path") or "").strip()
         s["save_path"] = os.path.abspath(sp) if sp else DEFAULTS["save_path"]
         s["skip_metadata"] = bool(s.get("skip_metadata", True))
@@ -286,22 +305,27 @@ class App:
             self._sanitize_settings(merged)
             self.settings = merged
             _write_json(self.settings_path, self.settings)
+            res = {"ok": True}
+            if self.set_lang(self.settings.get("lang")):
+                res["lang_changed"] = True
             self.engine.apply_limits(
                 int(self.settings["upload_limit_kb"]) * 1024,
                 int(self.settings["download_limit_kb"]) * 1024,
             )
-            res = {"ok": True}
             if autostart is not None:
                 res["autostart"] = set_autostart(bool(autostart))
             if self.settings["listen_port"] != port_before:
-                res["note"] = "监听端口已保存，重启 AnnaSeed 后生效"
+                res["note"] = self.tr("app.note.port_restart")
             pbh_after = (self.settings["pbh_enabled"], self.settings["pbh_port"],
                          self.settings["pbh_lan"], self.settings["pbh_user"], self.settings["pbh_pass"])
             if pbh_after != pbh_before:
                 self.reconfigure_pbh()
-            self.log("设置已保存（预算 %.0f GB，方案 %s，上传限速 %s KB/s）" % (
-                self.settings["budget_gb"], STRATEGIES.get(self.settings["strategy"], "").split("（")[0],
-                self.settings["upload_limit_kb"] or "不限"))
+            self.log(self.tr(
+                "app.log.settings_saved",
+                budget="%.0f" % self.settings["budget_gb"],
+                strategy=strategy_labels(self.lang).get(self.settings["strategy"], ""),
+                upload=self.settings["upload_limit_kb"] or self.tr("app.unlimited"),
+            ))
             return res
 
     # ------------------------------------ qBittorrent 兼容接口（PeerBanHelper）
@@ -317,7 +341,7 @@ class App:
                 "port": int(self.settings["pbh_port"]),
                 "lan": bool(self.settings["pbh_lan"]),
                 "url": "http://%s:%d" % (
-                    "<此机 IP>" if self.settings["pbh_lan"] else "127.0.0.1",
+                    self.tr("app.pbh.this_ip") if self.settings["pbh_lan"] else "127.0.0.1",
                     self.settings["pbh_port"]),
                 "error": self._pbh_error,
                 "user": self.settings["pbh_user"],
@@ -348,12 +372,13 @@ class App:
             self._pbh_server = qbapi.start_server(self, port, endpoint[1])
             self._pbh_running = endpoint
             self._pbh_error = ""
-            self.log("PBH 兼容接口：已监听 http://%s:%d（在 PeerBanHelper 里添加 qBittorrent，账号 %s / %s）" % (
-                endpoint[1], port, self.settings["pbh_user"], self.settings["pbh_pass"]))
+            self.log(self.tr("app.log.pbh_listening",
+                             url="http://%s:%d" % (endpoint[1], port),
+                             user=self.settings["pbh_user"], pwd=self.settings["pbh_pass"]))
         except Exception as e:  # noqa: BLE001
             self._pbh_server = None
             self._pbh_error = str(e)
-            self.log("PBH 兼容接口启动失败：" + self._pbh_error)
+            self.log(self.tr("app.log.pbh_failed", error=self._pbh_error))
 
     def apply_qb_preferences(self, prefs):
         """PBH 的 /app/setPreferences：应用封禁表、全局限速、监听端口。"""
@@ -383,7 +408,7 @@ class App:
             if changed:
                 _write_json(os.path.join(self.data_dir, "settings.json"), self.settings)
                 self.engine.apply_limits(self.settings)
-                self.log("PBH 兼容接口：已应用封禁表/全局限速/监听端口")
+                self.log(self.tr("app.log.pbh_applied"))
 
     def qb_ban_peers(self, ips):
         return self.engine.add_ip_bans(ips)
@@ -409,11 +434,13 @@ class App:
     def recommend_payload(self):
         with self.lock:
             if not self.data.meta.get("ok") or not self.data.rows:
-                return {"ok": False, "error": "还没有可用的 swarm_triage 数据，请点“刷新数据”或检查网络"}
+                return {"ok": False, "error": self.tr("app.err.no_data")}
             rem = self.remaining_gb()
             if rem <= 0.05:
-                return {"ok": False, "error": "空间预算已用完（预算 %.0f GB，已分配 %.1f GB）。可以在设置里调大预算，或先移除一些任务。" % (
-                    self.settings["budget_gb"], self.used_gb())}
+                return {"ok": False, "error": self.tr(
+                    "app.err.budget_used",
+                    budget="%.0f" % float(self.settings["budget_gb"]),
+                    used="%.1f" % self.used_gb())}
             exclude = set(self.state["torrents"].keys())
             picked, used = recommend(
                 self.data.rows, rem,
@@ -445,9 +472,9 @@ class App:
         btihs = [str(b).lower().strip() for b in (btihs or []) if str(b).strip()]
         with self.lock:
             if not self.settings.get("consent"):
-                return {"ok": False, "error": "请先阅读并同意页面顶部的使用须知"}
+                return {"ok": False, "error": self.tr("app.err.consent")}
             if not btihs:
-                return {"ok": False, "error": "没有选中任何种子"}
+                return {"ok": False, "error": self.tr("app.err.no_selection")}
             rows = {r["btih"]: r for r in self.data.rows}
             new = []
             skipped = 0
@@ -461,11 +488,11 @@ class App:
                     continue
                 new.append(r)
             if not new:
-                return {"ok": False, "error": "选中的种子都已在任务里或不存在"}
+                return {"ok": False, "error": self.tr("app.err.none_new")}
             add_gb = sum(r["size"] for r in new)
             if self.used_gb() + add_gb > float(self.settings["budget_gb"]) + 0.01:
-                return {"ok": False, "error": "超出空间预算：本次需要 %.2f GB，当前剩余 %.2f GB" % (
-                    add_gb, self.remaining_gb())}
+                return {"ok": False, "error": self.tr(
+                    "app.err.over_budget", need="%.2f" % add_gb, left="%.2f" % self.remaining_gb())}
             now = time.time()
             for r in new:
                 self.state["torrents"][r["btih"]] = {
@@ -479,7 +506,7 @@ class App:
                     "danger_now": r["danger"], "improved": False, "rescued": False,
                 }
             self._save_state()
-            self.log("已加入队列：%d 个种子，共 %.2f GB（跳过 %d 个）" % (len(new), add_gb, skipped))
+            self.log(self.tr("app.log.queued", n=len(new), gb="%.2f" % add_gb, skipped=skipped))
             return {"ok": True, "added": len(new), "skipped": skipped, "add_gb": round(add_gb, 2)}
 
     # --------------------------------------------------------------- remove
@@ -488,7 +515,7 @@ class App:
         with self.lock:
             rec = self.state["torrents"].get(btih)
             if not rec:
-                return {"ok": False, "error": "任务不存在"}
+                return {"ok": False, "error": self.tr("app.err.no_task")}
             if rec.get("phase") == "active":
                 self.engine.remove(btih, delete_files=bool(delete_data))
             self.state["torrents"].pop(btih, None)
@@ -512,9 +539,9 @@ class App:
         with self.lock:
             rec = self.state["torrents"].get(btih)
             if not rec:
-                return {"ok": False, "error": "任务不存在"}
+                return {"ok": False, "error": self.tr("app.err.no_task")}
             if rec.get("phase") != "failed":
-                return {"ok": False, "error": "只有失败的任务可以重试"}
+                return {"ok": False, "error": self.tr("app.err.retry_failed")}
             rec["phase"] = "pending"
             rec["activated_at"] = 0.0
             rec["reason"] = ""
@@ -536,7 +563,7 @@ class App:
         try:
             _atomic_write(self._resume_path(btih), blob)
         except OSError as e:
-            self.log("保存 resume 失败：%s" % e)
+            self.log(self.tr("app.log.resume_save_failed", err=e))
 
     def _activate(self, btih):
         rec = self.state["torrents"][btih]
@@ -547,8 +574,8 @@ class App:
             rec["reason"] = ""
         except Exception as e:  # noqa: BLE001
             rec["phase"] = "failed"
-            rec["reason"] = "加入引擎失败：%s" % e
-            self.log("加种失败 %s：%s" % (rec.get("name", "")[:60], e))
+            rec["reason"] = self.tr("app.reason.add_failed", err=e)
+            self.log(self.tr("app.log.add_failed", name=rec.get("name", "")[:60], err=e))
 
     def _fail(self, btih, reason):
         rec = self.state["torrents"].get(btih)
@@ -557,7 +584,7 @@ class App:
         self.engine.remove(btih, delete_files=False)
         rec["phase"] = "failed"
         rec["reason"] = reason
-        self.log("放弃 %s：%s" % (rec.get("name", btih)[:60], reason))
+        self.log(self.tr("app.log.abandoned", name=rec.get("name", btih)[:60], reason=reason))
 
     # ------------------------------------------------------------------ tick
     def tick(self):
@@ -572,11 +599,11 @@ class App:
                 if not rec or rec.get("phase") != "active":
                     continue
                 if st["errc"]:
-                    self._fail(btih, "引擎报错：%s" % st["errc"])
+                    self._fail(btih, self.tr("app.reason.engine_error", err=st["errc"]))
                     continue
                 if st["state"] == "downloading_metadata" and rec.get("activated_at"):
                     if now - float(rec["activated_at"]) > float(self.settings["metadata_timeout_min"]) * 60:
-                        self._fail(btih, "获取元数据超时（超过 %d 分钟无人可连，可稍后点“重试”）" % self.settings["metadata_timeout_min"])
+                        self._fail(btih, self.tr("app.reason.meta_timeout", min=int(self.settings["metadata_timeout_min"])))
 
             # 2) 并发调度：在下载的任务数 < max_downloads 时，从 pending 里拉起
             maxdl = int(self.settings["max_downloads"])
@@ -620,7 +647,7 @@ class App:
             _write_json(self.state_path, self.state)
             self._last_state_save = time.time()
         except OSError as e:
-            self.log("写 state 失败：%s" % e)
+            self.log(self.tr("app.log.state_write_failed", err=e))
 
     # ------------------------------------------------------- 救治统计（救活/脱离濒危）
     def on_data_loaded(self):
@@ -648,31 +675,35 @@ class App:
                     rec["improved"] = True
                     rec["improved_at"] = now
                     changed = True
-                    self.log("脱离原危险档：%s —— 做种者 %s → %d（%s → %s）" % (
-                        rec.get("name", "")[:50], at_add, r["seeders"], d0, r["danger"]))
+                    self.log(self.tr(
+                        "app.log.rescued_tier",
+                        name=rec.get("name", "")[:50], before=at_add, after=r["seeders"],
+                        **{"from": d0, "to": r["danger"]}))
                 if r["danger"] == "healthy" and not rec.get("rescued"):
                     rec["rescued"] = True
                     rec["rescued_at"] = now
                     changed = True
-                    self.log("已救活（恢复健康）：%s —— 做种者 %s → %d" % (
-                        rec.get("name", "")[:50], at_add, r["seeders"]))
+                    self.log(self.tr(
+                        "app.log.rescued_healthy",
+                        name=rec.get("name", "")[:50], before=at_add, after=r["seeders"]))
             if changed:
                 self._save_state()
 
     # ---------------------------------------------------------- 端口可达性自检
     def port_test(self):
         port = self.engine.listen_port()
-        res = netcheck.port_test(port, self.engine.external_ip)
+        res = netcheck.port_test(port, self.engine.external_ip, lang=self.lang)
         res["portmap"] = ("ok" if self.engine.portmap_ok else
                           ("fail" if self.engine.portmap_ok is False else "unknown"))
         res["incoming"] = self.engine.incoming
         res["incoming_10m"] = self.engine.incoming_recent(600)
         if res.get("ok"):
-            self.log("端口测试：%s:%s 外部可达 %d/%d%s" % (
-                res["ip"], res["port"], res["reachable"], res["checked"],
-                ("（" + res.get("error") + "）") if res.get("error") else ""))
+            self.log(self.tr(
+                "app.log.port_ok", ip=res["ip"], port=res["port"],
+                reachable=res["reachable"], checked=res["checked"],
+                extra=(self.tr("app.log.port_ok_extra", err=res.get("error")) if res.get("error") else "")))
         else:
-            self.log("端口测试失败：%s" % res.get("error"))
+            self.log(self.tr("app.log.port_fail", err=res.get("error")))
         return res
 
     # ---------------------------------------------------------------- refresh
@@ -686,11 +717,12 @@ class App:
             try:
                 ok = self.data.refresh()
                 if ok:
-                    self.log("数据已刷新：抓取时间 %s，共 %s 个种子" % (
-                        self.data.meta.get("scrape_time"), self.data.meta.get("count")))
+                    self.log(self.tr(
+                        "app.log.data_refreshed",
+                        time=self.data.meta.get("scrape_time"), count=self.data.meta.get("count")))
                     self.on_data_loaded()
                 else:
-                    self.log("数据刷新失败：%s" % self.data.meta.get("error"))
+                    self.log(self.tr("app.log.data_refresh_failed", err=self.data.meta.get("error")))
             finally:
                 with self._refresh_lock:
                     self._refreshing = False
@@ -736,8 +768,8 @@ class App:
                     "danger": rec.get("danger", ""),
                     "phase": phase,
                     "state": (st or {}).get("state", ""),
-                    "state_zh": ("排队中" if phase == "pending" else
-                                 ("已放弃" if phase == "failed" else
+                    "state_zh": (self.tr("state.pending") if phase == "pending" else
+                                 (self.tr("state.failed") if phase == "failed" else
                                   (st or {}).get("state_zh", "…"))),
                     "progress": (st or {}).get("progress", 0.0),
                     "uploaded": (st or {}).get("uploaded", 0),
@@ -759,15 +791,17 @@ class App:
             healed.sort(key=lambda t: (0 if t["rescued"] else 1, -(t.get("healed_at") or 0)))
             used = self.used_gb()
             budget = float(self.settings["budget_gb"])
-            meta = dict(self.data.meta)
+            meta = i18n.data_view(self.lang, self.data.meta)
             return {
                 "ok": True,
                 "version": VERSION,
+                "lang": self.lang,
+                "lang_setting": self.settings.get("lang", "auto"),
                 "settings": dict(self.settings),
                 "autostart": autostart_enabled(),
-                "strategies": STRATEGIES,
-                "scopes": SCOPES,
-                "danger_zh": DANGER_ZH,
+                "strategies": strategy_labels(self.lang),
+                "scopes": scope_labels(self.lang),
+                "danger_zh": danger_labels(self.lang),
                 "data": {
                     "scrape_time": meta.get("scrape_time"),
                     "fetched_at": meta.get("fetched_at"),
@@ -812,10 +846,10 @@ class App:
 
     # -------------------------------------------------------------- shutdown
     def shutdown(self):
-        self.log("正在退出：保存断点并停止引擎 …")
+        self.log(self.tr("app.log.quitting"))
         t = self._refresh_thread
         if t is not None and t.is_alive():
-            self.log("等待后台数据刷新结束 …")
+            self.log(self.tr("app.log.wait_refresh"))
             t.join(timeout=15)
         old, self._pbh_server = self._pbh_server, None
         self._pbh_running = None
@@ -828,45 +862,52 @@ class App:
         try:
             self.engine.shutdown()
         except Exception as e:  # noqa: BLE001
-            self.log("引擎退出异常：%s" % e)
+            self.log(self.tr("app.log.engine_exit_error", err=e))
         with self.lock:
             self._save_state()
-        self.log("已退出")
+        self.log(self.tr("app.log.exited"))
 
 
 # ------------------------------------------------------------------------ main
 def main(argv=None):
-    ap = argparse.ArgumentParser(description="AnnaSeed — 安娜档案半自动做种壳")
-    ap.add_argument("--no-browser", action="store_true", help="启动后不自动打开浏览器")
-    ap.add_argument("--autostart", action="store_true", help="开机自启模式（不打开浏览器）")
-    ap.add_argument("--port", type=int, default=0, help="控制台监听端口（默认随机）")
-    ap.add_argument("--data-dir", default=None, help="数据目录（默认 %%LOCALAPPDATA%%\\AnnaSeed）")
+    # 输出到管道/重定向时统一用 UTF-8，保证中/英/俄文在任意终端都不乱码
+    for _stream in (sys.stdout, sys.stderr):
+        try:
+            if _stream is not None and not _stream.isatty():
+                _stream.reconfigure(encoding="utf-8", errors="replace")
+        except Exception:  # noqa: BLE001
+            pass
+    cli_lang = i18n.detect_system_lang()
+
+    def ct(key, **kw):
+        return i18n.t(cli_lang, key, **kw)
+
+    ap = argparse.ArgumentParser(description=ct("cli.desc"))
+    ap.add_argument("--no-browser", action="store_true", help=ct("cli.no_browser"))
+    ap.add_argument("--autostart", action="store_true", help=ct("cli.autostart"))
+    ap.add_argument("--port", type=int, default=0, help=ct("cli.port"))
+    ap.add_argument("--data-dir", default=None, help=ct("cli.data_dir").replace("%", "%%"))
     ap.add_argument("--version", action="store_true")
     args = ap.parse_args(argv)
     if args.version:
         print(VERSION)
         return 0
 
-    try:
-        sys.stdout.reconfigure(encoding="utf-8", errors="replace")
-    except Exception:  # noqa: BLE001
-        pass
-
     data_dir = os.path.abspath(args.data_dir or default_data_dir())
 
     # 单实例：同一数据目录只允许一个 AnnaSeed 在跑；重复启动就打开已经在跑的那个控制台
     if not acquire_single_instance(data_dir):
         rt = read_runtime(data_dir)
-        print("AnnaSeed 已经在运行（同一数据目录）。")
+        print(ct("cli.already_running"))
         if rt:
-            print("控制台地址：%s" % rt["url"])
+            print(ct("cli.console_url", url=rt["url"]))
             if not (args.no_browser or args.autostart):
                 try:
                     webbrowser.open(rt["url"])
                 except Exception:  # noqa: BLE001
                     pass
         else:
-            print("没找到运行中实例的地址，请在系统托盘图标上左键打开控制台。")
+            print(ct("cli.no_runtime_url"))
         return 0
 
     app = App(data_dir=data_dir)
@@ -879,12 +920,12 @@ def main(argv=None):
     server, port = start_server(app, args.port)
     url = "http://127.0.0.1:%d/" % port
     write_runtime(data_dir, url, port)
-    app.log("控制台地址：%s" % url)
+    app.log(app.tr("app.log.console_url", url=url))
     app.reconfigure_pbh()
     try:
         tray_mod.start_tray(app, url)
     except Exception as e:  # noqa: BLE001
-        app.log("托盘启动异常：%s" % e)
+        app.log(app.tr("app.log.tray_exception", err=e))
 
     if not (args.no_browser or args.autostart):
         try:

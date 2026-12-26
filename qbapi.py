@@ -34,6 +34,8 @@ from urllib.parse import parse_qs, urlparse
 
 import libtorrent as lt
 
+import i18n
+
 QB_VERSION = "v4.6.7"          # 对 PBH 伪装的 qBittorrent 版本（>= 4.5.0 才被接受）
 QB_WEBAPI_VERSION = "2.9.3"
 
@@ -459,9 +461,9 @@ class QBHandler(BaseHTTPRequestHandler):
             self._send(200, "Ok.", extra_headers={
                 "Set-Cookie": "SID=%s; Path=/; HttpOnly" % sid,
             })
-            self.app.log("PBH 兼容接口：%s 已登录" % self.client_address[0])
+            self.app.log(i18n.app_tr(self.app, "qbapi.logged_in", user=self.client_address[0]))
         else:
-            self.app.log("PBH 兼容接口：%s 登录失败（用户名或密码不对）" % self.client_address[0])
+            self.app.log(i18n.app_tr(self.app, "qbapi.login_failed", user=self.client_address[0]))
             self._send(200, "Fails.")
 
     def _h_ban_peers(self, raw):
@@ -478,7 +480,7 @@ class QBHandler(BaseHTTPRequestHandler):
             ips.append(ip)
         n = self.app.qb_ban_peers(ips)
         if n:
-            self.app.log("PBH 兼容接口：封禁 %d 个 peer IP" % n)
+            self.app.log(i18n.app_tr(self.app, "qbapi.banned", n=n))
         self._send(200, "")
 
     # ---- dispatch

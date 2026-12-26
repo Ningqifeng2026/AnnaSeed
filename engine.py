@@ -14,6 +14,8 @@ warnings.filterwarnings("ignore")
 
 import libtorrent as lt  # noqa: E402
 
+import i18n  # noqa: E402
+
 STATE_ZH = {
     "queued_for_checking": "校验中",
     "checking_files": "校验中",
@@ -30,8 +32,9 @@ _DL_STATES = ("downloading_metadata", "checking_files", "checking_resume_data",
 
 
 class TorrentEngine:
-    def __init__(self, port=6881, upload_bps=0, download_bps=0, log=None):
+    def __init__(self, port=6881, upload_bps=0, download_bps=0, log=None, lang="zh"):
         self.log = log or (lambda *a, **k: None)
+        self.lang = lang
         self.port = int(port or 6881)
         self._lock = threading.RLock()
         self._handles = {}     # btih -> handle
@@ -70,8 +73,12 @@ class TorrentEngine:
             "active_limit": 1000000,
             "active_downloads": 1000000,
             "active_checking": 16,
-            "user_agent": "AnnaSeed/0.1",
+            "user_agent": "AnnaSeed/0.4",
         })
+
+    def tr(self, key, **kw):
+        """按当前语言取文案（供日志 / 异常消息使用）。"""
+        return i18n.t(self.lang, key, **kw)
 
     # ------------------------------------------------------------------ add
     def add(self, btih, magnet, save_path, resume_blob=None):
@@ -87,7 +94,7 @@ class TorrentEngine:
                     atp = lt.read_resume_data(resume_blob)
                     atp.save_path = save_path
                 except Exception as e:  # noqa: BLE001
-                    errors.append("resume 不可用，改用磁力：%s" % e)
+                    errors.append(self.tr("engine.resume_fallback", err=e))
                     atp = None
             if atp is None:
                 atp = lt.parse_magnet_uri(magnet)
@@ -95,7 +102,7 @@ class TorrentEngine:
             try:
                 h = self._session.add_torrent(atp)
             except Exception as e:  # noqa: BLE001
-                raise RuntimeError("add_torrent 失败：%s" % e) from e
+                raise RuntimeError(self.tr("engine.add_failed", err=e)) from e
             self._handles[btih] = h
             self._reverse[h] = btih
             if errors:
@@ -115,7 +122,7 @@ class TorrentEngine:
                 else:
                     self._session.remove_torrent(h)
             except Exception as e:  # noqa: BLE001
-                self.log("remove_torrent 失败：%s" % e)
+                self.log(self.tr("engine.remove_failed", err=e))
             return True
 
     # ---------------------------------------------------------------- limits
@@ -126,7 +133,7 @@ class TorrentEngine:
                 "download_rate_limit": int(download_bps or 0),
             })
         except Exception as e:  # noqa: BLE001
-            self.log("apply_settings 失败：%s" % e)
+            self.log(self.tr("engine.apply_failed", err=e))
 
     # ------------------------------------------------------------ resume save
     def save_resume_all(self):
@@ -160,7 +167,7 @@ class TorrentEngine:
             state = str(st.state)
             out[btih] = {
                 "state": state,
-                "state_zh": STATE_ZH.get(state, state),
+                "state_zh": i18n.state_label(state, self.lang),
                 "has_meta": bool(st.has_metadata),
                 "name": st.name if st.has_metadata else "",
                 "total": total,
@@ -196,7 +203,7 @@ class TorrentEngine:
                 self.listen_ok = False
                 try:
                     self.listen_msg = a.message()
-                    self.log("监听失败：%s" % self.listen_msg)
+                    self.log(self.tr("engine.listen_failed", err=self.listen_msg))
                 except Exception:  # noqa: BLE001
                     pass
             elif n == "listen_succeeded_alert":
@@ -229,7 +236,7 @@ class TorrentEngine:
             blob = lt.bencode(lt.write_resume_data(a.params))
             self.resume_cb(btih, blob)
         except Exception as e:  # noqa: BLE001
-            self.log("写 resume 失败：%s" % e)
+            self.log(self.tr("engine.resume_write_failed", err=e))
 
     # -------------------------------------------------------------- shutdown
     def shutdown(self):
@@ -345,7 +352,7 @@ class TorrentEngine:
             h.add_tracker(url)
             return True
         except Exception as e:  # noqa: BLE001
-            self.log("add_tracker 失败：%s" % e)
+            self.log(self.tr("engine.add_tracker_failed", err=e))
             return False
 
     def remove_tracker(self, btih, url):
@@ -357,7 +364,7 @@ class TorrentEngine:
             h.replace_trackers(keep)
             return True
         except Exception as e:  # noqa: BLE001
-            self.log("remove_tracker 失败：%s" % e)
+            self.log(self.tr("engine.remove_tracker_failed", err=e))
             return False
 
     def alltime_download(self):
@@ -388,11 +395,11 @@ class TorrentEngine:
                     ipf.add_rule(entry, entry, 1)
                 n += 1
             except Exception as e:  # noqa: BLE001
-                self.log("IP 封禁格式不支持：%s（%s）" % (entry, e))
+                self.log(self.tr("engine.ipban_bad", entry=entry, err=e))
         try:
             self._session.set_ip_filter(ipf)
         except Exception as e:  # noqa: BLE001
-            self.log("set_ip_filter 失败：%s" % e)
+            self.log(self.tr("engine.ipfilter_failed", err=e))
         return n
 
     def set_ip_bans(self, entries):
@@ -430,5 +437,5 @@ class TorrentEngine:
             self.port = port
             return True
         except Exception as e:  # noqa: BLE001
-            self.log("切换监听端口失败：%s" % e)
+            self.log(self.tr("engine.port_change_failed", err=e))
             return False

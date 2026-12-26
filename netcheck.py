@@ -4,6 +4,8 @@
   1) 取公网 IP（ipify → icanhazip → ifconfig.me）
   2) 用 check-host.net 的公开 check-tcp 接口，从若干外部节点 TCP 连接 <公网IP>:<监听端口>
   3) 给出“可达 / 不可达”的结论（只测 TCP；UDP 需同样的端口映射）
+
+提示文本支持多语言：函数接受 lang 参数（zh / en / ru），默认 zh。
 """
 from __future__ import annotations
 
@@ -11,6 +13,8 @@ import json
 import re
 import time
 import urllib.request
+
+import i18n
 
 _UA = {"User-Agent": "Mozilla/5.0 (AnnaSeed port-check)", "Accept": "application/json"}
 _IP_RE = re.compile(r"^[0-9a-fA-F:.]+$")
@@ -22,7 +26,7 @@ def get_public_ip(timeout=6):
                 "https://api.ip.sb/ip", "https://ipinfo.io/ip", "https://myip.ipip.net",
                 "https://ip.3322.net"):
         try:
-            req = urllib.request.Request(url, headers={"User-Agent": "AnnaSeed/0.3"})
+            req = urllib.request.Request(url, headers={"User-Agent": "AnnaSeed/0.4"})
             with urllib.request.urlopen(req, timeout=timeout) as r:
                 text = r.read().decode("utf-8", "replace")
             m = re.search(r"(?<![\d.])((?:\d{1,3}\.){3}\d{1,3})(?![\d.])", text)
@@ -42,7 +46,7 @@ def _is_private(ip):
         ip.startswith("172.") and 16 <= int((ip.split(".") + ["0"])[1] or 0) <= 31)
 
 
-def check_tcp(host, port, max_nodes=4, total_wait=18.0, timeout=15):
+def check_tcp(host, port, max_nodes=4, total_wait=18.0, timeout=15, lang="zh"):
     """用 check-host.net 从多个外部节点尝试 TCP 连接。返回 dict。"""
     url = "https://check-host.net/check-tcp?host=%s:%d&max_nodes=%d" % (host, int(port), int(max_nodes))
     req = urllib.request.Request(url, headers=_UA)
@@ -50,7 +54,7 @@ def check_tcp(host, port, max_nodes=4, total_wait=18.0, timeout=15):
         created = json.loads(r.read().decode("utf-8"))
     rid = created.get("request_id")
     if not rid:
-        raise RuntimeError("check-host 没有返回 request_id")
+        raise RuntimeError(i18n.t(lang, "net.err.no_request_id"))
     node_names = list((created.get("nodes") or {}).keys())
     link = created.get("permanent_link") or ""
 
@@ -70,7 +74,8 @@ def check_tcp(host, port, max_nodes=4, total_wait=18.0, timeout=15):
     for name in node_names:
         v = result.get(name)
         if v is None:
-            nodes.append({"node": name, "ok": False, "time": None, "err": "超时未返回"})
+            nodes.append({"node": name, "ok": False, "time": None,
+                          "err": i18n.t(lang, "net.node.timeout")})
             continue
         item = v[0] if isinstance(v, list) and v else {}
         if isinstance(item, dict) and item.get("time") is not None and not item.get("error"):
@@ -79,26 +84,26 @@ def check_tcp(host, port, max_nodes=4, total_wait=18.0, timeout=15):
             err = ""
             if isinstance(item, dict):
                 err = str(item.get("error") or "")
-            nodes.append({"node": name, "ok": False, "time": None, "err": err or "连接被拒 / 超时"})
+            nodes.append({"node": name, "ok": False, "time": None,
+                          "err": err or i18n.t(lang, "net.node.refused")})
     return {"nodes": nodes, "link": link}
 
 
-def port_test(port, external_ip=""):
+def port_test(port, external_ip="", lang="zh"):
     """完整检测：公网 IP → check-host TCP 探测 → 结论。"""
     port = int(port)
     res = {"ok": False, "port": port, "ip": external_ip or "", "reachable": 0, "checked": 0,
            "nodes": [], "link": "", "error": "", "private_ip": False}
     ip = external_ip or get_public_ip()
     if not ip:
-        res["error"] = "获取公网 IP 失败（可能当前网络受限）"
+        res["error"] = i18n.t(lang, "net.err.no_public_ip")
         return res
     res["ip"] = ip
     res["private_ip"] = _is_private(ip)
     try:
-        out = check_tcp(ip, port, max_nodes=4)
+        out = check_tcp(ip, port, max_nodes=4, lang=lang)
     except Exception as e:  # noqa: BLE001
-        res["error"] = ("外部探测服务暂不可达（国内网络可能无法访问境外节点）：%s。"
-                        "不影响下载/做种；请确认路由器已映射 BT 端口，或稍后网络通畅时重试。") % e
+        res["error"] = i18n.t(lang, "net.err.probe_unreachable", err=e)
         return res
     nodes = out["nodes"]
     res["nodes"] = nodes

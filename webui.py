@@ -1,19 +1,26 @@
-"""webui.py — 本地控制台（HTTP 服务 + 单页界面）。只监听 127.0.0.1。"""
+"""webui.py — 本地控制台（HTTP 服务 + 单页界面）。只监听 127.0.0.1。
+
+界面支持简体中文 / English / Русский：静态文本用 {{ui.*}} 占位符在服务端渲染，
+动态文本通过注入的 I18N 表在页面里用 T(key, vars) 取用。
+"""
 from __future__ import annotations
 
 import json
 import os
+import re
 import subprocess
 import sys
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
+import i18n
+
 UI_HTML = r"""<!doctype html>
-<html lang="zh-CN">
+<html lang="__HTML_LANG__">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>AnnaSeed · 半自动做种壳</title>
+<title>{{ui.title}}</title>
 <style>
 :root{--bg:#f3f4f6;--card:#fff;--ink:#111827;--muted:#6b7280;--line:#e5e7eb;--accent:#2563eb;--accent-d:#1d4ed8}
 *{box-sizing:border-box}
@@ -45,6 +52,7 @@ h2{font-size:16px;margin:0}
 .field.checkbox label{font-size:13px;color:var(--ink);display:flex;gap:6px;align-items:center}
 input[type=text],input[type=number],select{font:inherit;padding:7px 9px;border:1px solid var(--line);border-radius:8px;background:#fff;color:var(--ink);min-width:0;width:100%}
 input[type=text]:focus,input[type=number]:focus,select:focus{outline:2px solid #bfdbfe;border-color:var(--accent)}
+.lang-sel{width:auto;padding:5px 8px;font-size:13px;color:var(--muted)}
 .row{display:flex;align-items:center;gap:8px}
 .row.between{justify-content:space-between;flex-wrap:wrap}
 .field .row input{flex:1}
@@ -99,26 +107,32 @@ pre#logs{background:#0f172a;color:#cbd5e1;border-radius:8px;padding:10px 12px;fo
 
 <div id="consent-modal" class="modal-backdrop" hidden>
   <div class="modal">
-    <h2>开始之前，请先看这 4 件事</h2>
+    <h2>{{ui.consent.title}}</h2>
     <ol>
-      <li><b>做种 = 上传。</b>本工具下载并长期做种的，是 Anna's Archive 档案中的种子，其中大部分是受版权保护的书刊。上传 / 传播可能违反著作权法（在中国内地可能涉及《著作权法》信息网络传播权乃至《刑法》第 217 条；境外可能收到 ISP 警告函或面临诉讼）。<b>是否参与、承担何种风险，由你自己判断并负责。</b></li>
-      <li><b>会占用你的硬盘、上行带宽和在线时间。</b>默认上传限速 1024 KB/s、空间预算 50 GB，都可以在设置里改；任务半自动：先“生成推荐”，你勾选确认后才开始。</li>
-      <li><b>死种不会被选中。</b>没有做种者的种子没有可用的数据源，加磁力也下不动；本工具只选有 1 个以上做种者的种子（默认只选 1–2 个做种者的“濒危”种子）。</li>
-      <li><b>纯本地，无上报。</b>不会上报你做种了什么；只在刷新时访问 ATor 的数据分支及其镜像获取种子清单，断网时用内置基线。</li>
+      <li>{{ui.consent.1}}</li>
+      <li>{{ui.consent.2}}</li>
+      <li>{{ui.consent.3}}</li>
+      <li>{{ui.consent.4}}</li>
     </ol>
-    <p class="muted small">本工具只提供选种 / 加种 / 做种的自动化，不内置任何种子或书目，不对内容合法性作任何担保。</p>
-    <div class="modal-actions"><button id="btn-consent" class="btn primary">我已了解并同意，继续</button></div>
+    <p class="muted small">{{ui.consent.foot}}</p>
+    <div class="modal-actions"><button id="btn-consent" class="btn primary">{{ui.consent.ok}}</button></div>
   </div>
 </div>
 
 <header class="topbar">
   <div class="wrap topbar-in">
-    <div class="brand">AnnaSeed <span class="ver" id="ver"></span><span class="sub">半自动做种壳 · 纯本地</span></div>
+    <div class="brand">AnnaSeed <span class="ver" id="ver"></span><span class="sub">{{ui.brand.sub}}</span></div>
     <div class="top-right">
-      <span id="data-pill" class="pill">数据加载中…</span>
-      <button id="btn-refresh-data" class="btn small">刷新数据</button>
-      <label class="chk"><input type="checkbox" id="chk-autostart"> 开机自启</label>
-      <button id="btn-quit" class="btn small ghost" title="停止引擎并退出">退出程序</button>
+      <span id="data-pill" class="pill">{{ui.data.loading}}</span>
+      <button id="btn-refresh-data" class="btn small">{{ui.btn.refresh_data}}</button>
+      <label class="chk"><input type="checkbox" id="chk-autostart"> {{ui.chk.autostart}}</label>
+      <select id="in-lang" class="lang-sel" title="{{ui.lang.label}}" aria-label="{{ui.lang.label}}">
+        <option value="auto">{{js.lang.auto}}</option>
+        <option value="zh">简体中文</option>
+        <option value="en">English</option>
+        <option value="ru">Русский</option>
+      </select>
+      <button id="btn-quit" class="btn small ghost" title="{{ui.quit.title}}">{{ui.btn.quit}}</button>
     </div>
   </div>
 </header>
@@ -126,106 +140,106 @@ pre#logs{background:#0f172a;color:#cbd5e1;border-radius:8px;padding:10px 12px;fo
 <main class="wrap">
 
   <section class="card" id="sec-setup">
-    <div class="card-head"><h2>1 · 设置</h2><span class="muted small">预算自选 · 方案自选 · 速率自选 · 位置自选</span></div>
+    <div class="card-head"><h2>{{ui.h.setup}}</h2><span class="muted small">{{ui.h.setup.sub}}</span></div>
     <div class="grid">
       <div class="field span2">
-        <label>保存位置</label>
+        <label>{{ui.lbl.path}}</label>
         <div class="row">
           <input id="in-path" type="text" spellcheck="false">
-          <button id="btn-pickdir" class="btn small">浏览…</button>
-          <button id="btn-openfolder" class="btn small">打开</button>
+          <button id="btn-pickdir" class="btn small">{{ui.btn.browse}}</button>
+          <button id="btn-openfolder" class="btn small">{{ui.btn.open}}</button>
         </div>
       </div>
       <div class="field">
-        <label>空间预算（GB）</label>
+        <label>{{ui.lbl.budget}}</label>
         <input id="in-budget" type="number" min="1" step="1">
       </div>
       <div class="field">
-        <label>选种方案</label>
+        <label>{{ui.lbl.strategy}}</label>
         <select id="in-strategy"></select>
       </div>
       <div class="field">
-        <label>选种范围</label>
+        <label>{{ui.lbl.scope}}</label>
         <select id="in-scope"></select>
       </div>
       <div class="field">
-        <label>上传限速（KB/s，0 = 不限）</label>
+        <label>{{ui.lbl.upload}}</label>
         <input id="in-upload" type="number" min="0" step="64">
       </div>
       <div class="field">
-        <label>下载限速（KB/s，0 = 不限）</label>
+        <label>{{ui.lbl.download}}</label>
         <input id="in-download" type="number" min="0" step="64">
       </div>
       <div class="field">
-        <label>并发下载数</label>
+        <label>{{ui.lbl.maxdl}}</label>
         <input id="in-maxdl" type="number" min="1" max="50" step="1">
       </div>
       <div class="field">
-        <label>等元数据超时（分钟）</label>
+        <label>{{ui.lbl.timeout}}</label>
         <input id="in-timeout" type="number" min="1" max="1440" step="1">
       </div>
       <div class="field">
-        <label>BT 监听端口（重启生效）</label>
+        <label>{{ui.lbl.port}}</label>
         <input id="in-port" type="number" min="1" max="65535" step="1">
       </div>
       <div class="field checkbox">
-        <label><input type="checkbox" id="chk-skipmeta"> 跳过“元数据”种子（只下真正的书刊 / 文件）</label>
+        <label><input type="checkbox" id="chk-skipmeta"> {{ui.chk.skipmeta}}</label>
       </div>
     </div>
     <div class="card" style="margin-top:12px">
-      <b>PeerBanHelper（PBH，反吸血）兼容</b>
-      <div class="muted small" style="margin:4px 0 8px">AnnaSeed 内嵌 libtorrent，PBH 连不上；开启后 AnnaSeed 会提供一个独立的 qBittorrent WebUI 兼容端口，PBH 里选「qBittorrent」即可。默认仅本机可访问。</div>
+      <b>{{ui.pbh.title}}</b>
+      <div class="muted small" style="margin:4px 0 8px">{{ui.pbh.desc}}</div>
       <div class="grid">
         <div class="field checkbox">
-          <label><input type="checkbox" id="chk-pbh-enabled"> 启用 qBittorrent 兼容接口</label>
+          <label><input type="checkbox" id="chk-pbh-enabled"> {{ui.chk.pbh_enabled}}</label>
         </div>
         <div class="field">
-          <label>兼容端口（独立于 BT 监听端口）</label>
+          <label>{{ui.lbl.pbh_port}}</label>
           <input id="in-pbh-port" type="number" min="1" max="65535" step="1">
         </div>
         <div class="field">
-          <label>用户名</label>
+          <label>{{ui.lbl.pbh_user}}</label>
           <input id="in-pbh-user" type="text" autocomplete="off">
         </div>
         <div class="field">
-          <label>密码</label>
+          <label>{{ui.lbl.pbh_pass}}</label>
           <input id="in-pbh-pass" type="password" autocomplete="new-password">
         </div>
         <div class="field checkbox">
-          <label><input type="checkbox" id="chk-pbh-lan"> 允许局域网访问（PBH 在 Docker 时勾选）</label>
+          <label><input type="checkbox" id="chk-pbh-lan"> {{ui.chk.pbh_lan}}</label>
         </div>
       </div>
       <div id="pbh-hint" class="muted small" style="margin-top:8px"></div>
     </div>
     <div class="row between">
-      <span class="muted">剩余可分配空间：<b id="remaining">—</b></span>
-      <button id="btn-save" class="btn primary">保存设置</button>
+      <span class="muted">{{ui.lbl.remaining}}<b id="remaining">—</b></span>
+      <button id="btn-save" class="btn primary">{{ui.btn.save}}</button>
     </div>
   </section>
 
   <section class="card" id="sec-pick">
     <div class="card-head">
-      <h2>2 · 选种（半自动：先出推荐，你确认后才开始）</h2>
-      <button id="btn-recommend" class="btn primary">生成推荐列表</button>
+      <h2>{{ui.h.pick}}</h2>
+      <button id="btn-recommend" class="btn primary">{{ui.btn.recommend}}</button>
     </div>
-    <div id="pick-empty" class="muted">点“生成推荐列表”——会按上面的方案把剩余预算用满，列出候选种子；你勾选后点“开始做种”。</div>
+    <div id="pick-empty" class="muted">{{ui.pick.empty}}</div>
     <div id="pick-box" hidden>
       <div id="pick-summary" class="notice"></div>
       <div class="table-wrap">
         <table>
           <thead><tr>
             <th style="width:28px"><input type="checkbox" id="chk-pick-all"></th>
-            <th>种子名称</th><th style="width:78px">大小</th><th style="width:64px">等级</th>
-            <th style="width:86px">做种/下载</th><th style="width:64px">安娜分</th><th style="width:72px">趋势</th><th style="width:48px">官方</th>
+            <th>{{ui.th.name}}</th><th style="width:78px">{{ui.th.size}}</th><th style="width:64px">{{ui.th.grade}}</th>
+            <th style="width:86px">{{ui.th.seeds}}</th><th style="width:64px">{{ui.th.anna}}</th><th style="width:72px">{{ui.th.trend}}</th><th style="width:48px">{{ui.th.official}}</th>
           </tr></thead>
           <tbody id="pick-body"></tbody>
         </table>
       </div>
       <div class="row between" style="margin-top:10px">
-        <span class="muted">已选 <b id="pick-count">0</b> 个，合计 <b id="pick-sel-gb">0</b> GB</span>
+        <span class="muted" id="pick-sel-text"></span>
         <div>
-          <button id="btn-pick-clear" class="btn small">清空推荐</button>
-          <button id="btn-start" class="btn primary">开始做种选中项</button>
+          <button id="btn-pick-clear" class="btn small">{{ui.btn.pick_clear}}</button>
+          <button id="btn-start" class="btn primary">{{ui.btn.start}}</button>
         </div>
       </div>
     </div>
@@ -233,30 +247,30 @@ pre#logs{background:#0f172a;color:#cbd5e1;border-radius:8px;padding:10px 12px;fo
 
   <section class="card" id="sec-tasks">
     <div class="card-head">
-      <h2>3 · 我的任务</h2>
-      <label class="chk"><input type="checkbox" id="chk-deldata"> 移除任务时同时删除已下载的文件</label>
+      <h2>{{ui.h.tasks}}</h2>
+      <label class="chk"><input type="checkbox" id="chk-deldata"> {{ui.chk.deldata}}</label>
     </div>
     <div id="summary" class="stats"></div>
     <div class="table-wrap">
       <table>
         <thead><tr>
-          <th>种子名称</th><th style="width:92px">状态</th><th style="width:78px">大小</th>
-          <th style="width:150px">进度</th><th style="width:88px">上传</th><th style="width:96px">速度</th>
-          <th style="width:76px">节点</th><th style="width:104px">操作</th>
+          <th>{{ui.th.name}}</th><th style="width:92px">{{ui.th.state}}</th><th style="width:78px">{{ui.th.size}}</th>
+          <th style="width:150px">{{ui.th.progress}}</th><th style="width:88px">{{ui.th.uploaded}}</th><th style="width:96px">{{ui.th.speed}}</th>
+          <th style="width:76px">{{ui.th.peers}}</th><th style="width:104px">{{ui.th.actions}}</th>
         </tr></thead>
         <tbody id="task-body"></tbody>
       </table>
     </div>
-    <div id="task-empty" class="muted">还没有任务。</div>
+    <div id="task-empty" class="muted">{{ui.task.empty}}</div>
   </section>
 
   <section class="card" id="sec-heal">
-    <div class="card-head"><h2>4 · 救治记录</h2><span id="heal-sum" class="muted small"></span></div>
-    <div id="heal-empty" class="muted">还没有救治记录：等下一次数据刷新（或点“刷新数据”），如果你的做种让某些种子的做种者数涨上去，这里会自动出现。</div>
+    <div class="card-head"><h2>{{ui.h.heal}}</h2><span id="heal-sum" class="muted small"></span></div>
+    <div id="heal-empty" class="muted">{{ui.heal.empty}}</div>
     <div id="heal-box" hidden>
       <div class="table-wrap" style="max-height:280px">
         <table>
-          <thead><tr><th>种子名称</th><th style="width:78px">大小</th><th style="width:130px">做种者</th><th style="width:190px">结果</th></tr></thead>
+          <thead><tr><th>{{ui.th.name}}</th><th style="width:78px">{{ui.th.size}}</th><th style="width:130px">{{ui.th.seeders}}</th><th style="width:190px">{{ui.th.result}}</th></tr></thead>
           <tbody id="heal-body"></tbody>
         </table>
       </div>
@@ -265,31 +279,38 @@ pre#logs{background:#0f172a;color:#cbd5e1;border-radius:8px;padding:10px 12px;fo
 
   <section class="card" id="sec-net">
     <div class="card-head">
-      <h2>网络状态</h2>
-      <button id="btn-porttest" class="btn small">一键测试端口可达性</button>
+      <h2>{{ui.h.net}}</h2>
+      <button id="btn-porttest" class="btn small">{{ui.btn.porttest}}</button>
     </div>
     <div id="net" class="muted">…</div>
     <div id="porttest-result" class="notice" hidden style="margin-top:10px"></div>
   </section>
 
   <section class="card" id="sec-logs">
-    <div class="card-head"><h2>运行日志</h2></div>
+    <div class="card-head"><h2>{{ui.h.logs}}</h2></div>
     <pre id="logs"></pre>
   </section>
 </main>
 
 <footer class="wrap footer">
-  <p>AnnaSeed v<span id="ver2"></span> · 纯本地工具，无任何数据上报 · 种子清单来自 Project-ELYX/ATor 的 swarm_triage 数据。</p>
-  <p>本工具不内置种子、不托管内容；做种 = 上传，可能涉及版权法律风险，请自行判断并承担后果。想退出：在“我的任务”里移除任务，并关闭本程序。</p>
+  <p>{{ui.footer.1}}</p>
+  <p>{{ui.footer.2}}</p>
 </footer>
 
 <div id="toast" class="toast" hidden></div>
 
 <script>
+const I18N = __I18N_JSON__;
+const LANG = "__LANG__";
 const $ = id => document.getElementById(id);
 let S = null, inputsFilled = false, selectsFilled = false, pick = null;
 const pickSel = new Set();
 
+function T(key, vars){
+  let s = Object.prototype.hasOwnProperty.call(I18N, key) ? I18N[key] : key;
+  if (vars) s = s.replace(/\{(\w+)\}/g, (m, k) => (vars[k] != null ? String(vars[k]) : m));
+  return s;
+}
 function esc(s){ return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
 function fmtSize(gb){
   if (gb == null) return '-';
@@ -342,6 +363,7 @@ function fillSettings(s){
   $('in-pbh-user').value = s.pbh_user || '';
   $('in-pbh-pass').value = s.pbh_pass || '';
   $('chk-pbh-lan').checked = !!s.pbh_lan;
+  $('in-lang').value = S.lang_setting || 'auto';
 }
 
 function render(){
@@ -351,29 +373,29 @@ function render(){
   const pill = $('data-pill');
   if (d.ok) {
     pill.textContent = d.stale
-      ? '数据：' + (d.source || '缓存') + ' · ' + d.count + ' 个种子 · 离线可用'
-      : '数据：抓取 ' + (d.scrape_time || '—') + ' · ' + d.count + ' 个种子';
-  } else pill.textContent = '数据不可用，请点“刷新数据”';
-  pill.title = [d.warning || '', d.source, d.fetched_at ? ('本地获取于 ' + d.fetched_at) : '', d.error || ''].filter(Boolean).join(' | ');
+      ? T('js.data.pill_offline', {source: d.source || T('js.data.source_cache'), count: d.count})
+      : T('js.data.pill_online', {time: d.scrape_time || '—', count: d.count});
+  } else pill.textContent = T('js.data.pill_bad');
+  pill.title = [d.warning || '', d.source, d.fetched_at ? T('js.data.fetched_at', {time: d.fetched_at}) : '', d.error || ''].filter(Boolean).join(' | ');
   pill.classList.toggle('warn', !!d.ok && !!d.stale);
   pill.classList.toggle('bad', !d.ok);
   $('btn-refresh-data').disabled = !!S.refreshing;
-  $('btn-refresh-data').textContent = S.refreshing ? '刷新中…' : '刷新数据';
+  $('btn-refresh-data').textContent = S.refreshing ? T('js.btn.refreshing') : T('ui.btn.refresh_data');
   $('chk-autostart').checked = !!S.autostart;
 
   fillSelects();
   if (!inputsFilled) { fillSettings(s); inputsFilled = true; }
-  $('remaining').textContent = fmtSize(sm.remaining_gb) + '（已分配 ' + fmtSize(sm.used_gb) + ' / 预算 ' + fmtSize(sm.budget_gb) + '）';
+  $('remaining').textContent = T('js.remaining', {remaining: fmtSize(sm.remaining_gb), used: fmtSize(sm.used_gb), budget: fmtSize(sm.budget_gb)});
 
   $('summary').innerHTML =
-    '<div class="stat"><b>' + sm.seeding + '</b><span>做种中</span></div>' +
-    '<div class="stat"><b>' + sm.downloading + '</b><span>下载中</span></div>' +
-    '<div class="stat"><b>' + sm.pending + '</b><span>排队</span></div>' +
-    '<div class="stat"><b>' + sm.failed + '</b><span>已放弃</span></div>' +
-    '<div class="stat"><b>' + fmtBytes(sm.uploaded) + '</b><span>累计上传</span></div>' +
-    '<div class="stat"><b>' + fmtSize(sm.used_gb) + '</b><span>占用 / ' + fmtSize(sm.budget_gb) + '</span></div>' +
-    '<div class="stat"><b>' + (sm.improved || 0) + '</b><span>脱离危险档</span></div>' +
-    '<div class="stat"><b>' + (sm.rescued || 0) + '</b><span>已救活（恢复健康）</span></div>';
+    '<div class="stat"><b>' + sm.seeding + '</b><span>' + esc(T('js.stat.seeding')) + '</span></div>' +
+    '<div class="stat"><b>' + sm.downloading + '</b><span>' + esc(T('js.stat.downloading')) + '</span></div>' +
+    '<div class="stat"><b>' + sm.pending + '</b><span>' + esc(T('js.stat.pending')) + '</span></div>' +
+    '<div class="stat"><b>' + sm.failed + '</b><span>' + esc(T('js.stat.failed')) + '</span></div>' +
+    '<div class="stat"><b>' + fmtBytes(sm.uploaded) + '</b><span>' + esc(T('js.stat.uploaded')) + '</span></div>' +
+    '<div class="stat"><b>' + fmtSize(sm.used_gb) + '</b><span>' + esc(T('js.stat.used', {budget: fmtSize(sm.budget_gb)})) + '</span></div>' +
+    '<div class="stat"><b>' + (sm.improved || 0) + '</b><span>' + esc(T('js.stat.improved')) + '</span></div>' +
+    '<div class="stat"><b>' + (sm.rescued || 0) + '</b><span>' + esc(T('js.stat.rescued')) + '</span></div>';
 
   const tb = $('task-body');
   if (!S.torrents.length) { tb.innerHTML = ''; $('task-empty').hidden = false; }
@@ -387,8 +409,8 @@ function render(){
       if (t.download_rate) rate += (rate ? ' ' : '') + '↓' + fmtRate(t.download_rate);
       if (!rate) rate = '—';
       const reason = t.reason ? '<div class="reason">' + esc(t.reason) + '</div>' : '';
-      const btns = (t.phase === 'failed' ? '<button class="btn tiny" data-act="retry" data-btih="' + t.btih + '">重试</button> ' : '') +
-                   '<button class="btn tiny ghost" data-act="remove" data-btih="' + t.btih + '">移除</button>';
+      const btns = (t.phase === 'failed' ? '<button class="btn tiny" data-act="retry" data-btih="' + t.btih + '">' + esc(T('js.task.retry')) + '</button> ' : '') +
+                   '<button class="btn tiny ghost" data-act="remove" data-btih="' + t.btih + '">' + esc(T('js.task.remove')) + '</button>';
       return '<tr>' +
         '<td class="name" title="' + esc(t.name) + '">' + esc(t.name || t.btih) + reason + '</td>' +
         '<td><span class="badge ' + stCls + '">' + esc(t.state_zh || t.phase) + '</span></td>' +
@@ -402,17 +424,17 @@ function render(){
     }).join('');
   }
 
-  // 救治记录
+  // rescue log
   const heals = S.healed || [];
   if (!heals.length) {
     $('heal-body').innerHTML = ''; $('heal-box').hidden = true; $('heal-empty').hidden = false; $('heal-sum').textContent = '';
   } else {
     $('heal-empty').hidden = true; $('heal-box').hidden = false;
-    $('heal-sum').textContent = '脱离危险档 ' + (sm.improved || 0) + ' 个，其中恢复健康 ' + (sm.rescued || 0) + ' 个 · 合计 ' + fmtSize(sm.rescued_gb || 0);
+    $('heal-sum').textContent = T('js.heal.sum', {improved: sm.improved || 0, rescued: sm.rescued || 0, gb: fmtSize(sm.rescued_gb || 0)});
     $('heal-body').innerHTML = heals.map(h => {
       const dz = S.danger_zh || {};
       const nowD = h.danger_now || h.danger;
-      const badge = h.rescued ? '<span class="badge ok">已恢复健康</span>' : '<span class="badge run">已脱离危险档</span>';
+      const badge = h.rescued ? '<span class="badge ok">' + esc(T('js.heal.recovered')) + '</span>' : '<span class="badge run">' + esc(T('js.heal.left')) + '</span>';
       return '<tr>' +
         '<td class="name" title="' + esc(h.name) + '">' + esc(h.name) + '</td>' +
         '<td>' + fmtSize(h.size) + '</td>' +
@@ -423,30 +445,31 @@ function render(){
   }
 
   let inc;
-  if (n.incoming) inc = '累计入站 ' + n.incoming + ' 个（最近 10 分钟 ' + (n.incoming_10m || 0) + ' 个），最近一次在 ' + n.last_incoming_ago + ' 秒前';
-  else inc = '尚未收到入站连接（可能还没人连你，也可能是端口不可达）';
+  if (n.incoming) inc = T('js.net.incoming', {n: n.incoming, n10: n.incoming_10m || 0, ago: n.last_incoming_ago});
+  else inc = T('js.net.no_incoming');
   let pm;
-  if (n.portmap === 'ok') pm = '<span class="good">UPnP/NAT-PMP 端口映射：成功</span>' + (n.portmap_msg ? ' <span class="small muted">' + esc(n.portmap_msg) + '</span>' : '');
-  else if (n.portmap === 'fail') pm = '<span class="badred">UPnP/NAT-PMP 端口映射：失败</span>' + (n.portmap_msg ? ' <span class="small muted">' + esc(n.portmap_msg) + '</span>' : '');
-  else pm = 'UPnP/NAT-PMP 端口映射：未收到结果（网关可能不支持）';
-  const listenTxt = n.listen_ok ? '' : ' <span class="badred">（监听失败：' + esc(n.listen_msg || '') + '）</span>';
-  $('net').innerHTML = 'BT 监听端口 <b>' + n.listen_port + '</b>' + listenTxt + ' · 外网 IP ' + esc(n.external_ip || '未知') + ' · ' + esc(inc) +
+  if (n.portmap === 'ok') pm = '<span class="good">' + esc(T('js.net.pm_ok')) + '</span>' + (n.portmap_msg ? ' <span class="small muted">' + esc(n.portmap_msg) + '</span>' : '');
+  else if (n.portmap === 'fail') pm = '<span class="badred">' + esc(T('js.net.pm_fail')) + '</span>' + (n.portmap_msg ? ' <span class="small muted">' + esc(n.portmap_msg) + '</span>' : '');
+  else pm = esc(T('js.net.pm_none'));
+  const listenTxt = n.listen_ok ? '' : ' <span class="badred">' + esc(T('js.net.listen_failed', {msg: n.listen_msg || ''})) + '</span>';
+  $('net').innerHTML = T('js.net.line1', {port: n.listen_port, listen: listenTxt, ip: esc(n.external_ip || T('js.net.ip_unknown')), incoming: esc(inc)}) +
     '<br>' + pm +
-    '<br><span class="small">如果长期收不到入站连接，做种效率会很低：点右上角“一键测试端口可达性”。</span>';
+    '<br><span class="small">' + esc(T('js.net.hint')) + '</span>';
 
   const pbh = S.pbh || {};
   if (pbh.enabled) {
-    const state = pbh.running ? '<span class="good">运行中</span>' : '<span class="badred">未运行' + (pbh.error ? '：' + esc(pbh.error) : '') + '</span>';
-    const addr = pbh.lan ? 'http://<此机IP>:' + pbh.port : 'http://127.0.0.1:' + pbh.port;
-    $('net').innerHTML += '<hr><b>PeerBanHelper（PBH）兼容</b>：' + state + ' · <code>' + esc(addr) + '</code>' +
-      '<br><span class="small">在 PBH 里添加「qBittorrent」，地址填上面这串；账号 <b>' + esc(pbh.user || '') + '</b> / <b>' + esc(s.pbh_pass || '') + '</b>。' +
-      (pbh.lan ? '当前已开放局域网，请在 Windows 防火墙放行该端口。' : '当前只允许本机访问。') + '</span>';
+    const state = pbh.running ? '<span class="good">' + esc(T('js.pbh.state_running')) + '</span>'
+      : '<span class="badred">' + esc(T('js.pbh.state_stopped', {error: pbh.error ? T('js.pbh.state_error', {error: pbh.error}) : ''})) + '</span>';
+    const addr = pbh.lan ? ('http://' + T('js.pbh.this_ip') + ':' + pbh.port) : ('http://127.0.0.1:' + pbh.port);
+    const lanNote = pbh.lan ? T('js.pbh.lan_on') : T('js.pbh.lan_off');
+    $('net').innerHTML += T('js.pbh.line', {title: esc(T('js.pbh.title')), state: state, addr: esc(addr)}) +
+      T('js.pbh.add', {user: esc(pbh.user || ''), pwd: esc(s.pbh_pass || ''), lan_note: esc(lanNote)});
   } else {
-    $('net').innerHTML += '<hr><b>PeerBanHelper（PBH）兼容</b>：<span class="muted">未启用</span>';
+    $('net').innerHTML += T('js.pbh.disabled_line', {title: esc(T('js.pbh.title'))});
   }
   $('pbh-hint').innerHTML = pbh.running
-    ? 'PBH 连接地址：<code>' + esc(pbh.url) + '</code>（类型 qBittorrent，账号 <b>' + esc(pbh.user || '') + '</b> / <b>' + esc(s.pbh_pass || '') + '</b>）'
-    : (pbh.error ? '<span class="badred">' + esc(pbh.error) + '</span>' : '');
+    ? T('js.pbh.hint', {url: esc(pbh.url), user: esc(pbh.user || ''), pwd: esc(s.pbh_pass || '')})
+    : (pbh.error ? T('js.pbh.error_only', {error: esc(pbh.error)}) : '');
 
   $('logs').textContent = (S.logs || []).join('\n');
   $('consent-modal').hidden = !!s.consent;
@@ -459,8 +482,7 @@ function renderPick(){
   $('pick-empty').hidden = true; $('pick-box').hidden = false;
   const sname = (S.strategies || {})[pick.strategy] || pick.strategy;
   const cname = (S.scopes || {})[pick.scope] || pick.scope;
-  $('pick-summary').innerHTML = '剩余可分配 <b>' + fmtSize(pick.budget_gb) + '</b> → 推荐 <b>' + pick.count +
-    '</b> 个种子，合计 <b>' + fmtSize(pick.used_gb) + '</b>（' + esc(sname) + ' / ' + esc(cname) + '）';
+  $('pick-summary').innerHTML = T('js.pick.summary', {budget: fmtSize(pick.budget_gb), count: pick.count, used: fmtSize(pick.used_gb), strategy: esc(sname), scope: esc(cname)});
   $('pick-body').innerHTML = pick.items.map(it => {
     const on = pickSel.has(it.btih);
     const dz = (S.danger_zh || {})[it.danger] || it.danger;
@@ -476,8 +498,7 @@ function renderPick(){
     '</tr>';
   }).join('');
   let gb = 0; pick.items.forEach(it => { if (pickSel.has(it.btih)) gb += it.size; });
-  $('pick-count').textContent = pickSel.size;
-  $('pick-sel-gb').textContent = gb.toFixed(2);
+  $('pick-sel-text').textContent = T('ui.pick.sel', {n: pickSel.size, gb: gb.toFixed(2)});
   $('chk-pick-all').checked = pickSel.size === pick.items.length && pick.items.length > 0;
 }
 
@@ -488,7 +509,7 @@ async function refreshState(){
     render();
   } catch (e) {
     const p = $('data-pill');
-    if (p) { p.textContent = '与后台连接断开'; p.classList.add('bad'); }
+    if (p) { p.textContent = T('js.disconnected'); p.classList.add('bad'); }
   }
 }
 
@@ -508,48 +529,54 @@ async function saveSettings(showToast){
     pbh_port: parseInt($('in-pbh-port').value) || 18080,
     pbh_user: $('in-pbh-user').value.trim() || 'annaseed',
     pbh_pass: $('in-pbh-pass').value || 'annaseed',
-    pbh_lan: $('chk-pbh-lan').checked
+    pbh_lan: $('chk-pbh-lan').checked,
+    lang: $('in-lang').value
   };
   const r = await post('/api/settings', body);
-  if (!r.ok) { if (showToast) toast(r.error || '保存失败', false); return false; }
+  if (!r.ok) { if (showToast) toast(r.error || T('js.save_failed'), false); return false; }
   if (r.note && showToast) toast(r.note, true);
   inputsFilled = false;
   await refreshState();
-  return true;
+  return r;
 }
 
 $('btn-consent').addEventListener('click', async () => {
   const r = await post('/api/settings', {consent: true});
-  if (!r.ok) { toast('保存失败', false); return; }
+  if (!r.ok) { toast(T('js.save_failed'), false); return; }
   $('consent-modal').hidden = true; inputsFilled = false; refreshState();
 });
 $('btn-save').addEventListener('click', async () => {
-  const ok = await saveSettings(true);
-  if (ok) toast('设置已保存', true);
+  const before = S ? (S.lang_setting || 'auto') : 'auto';
+  const r = await saveSettings(true);
+  if (r) {
+    toast(T('js.settings_saved'), true);
+    const after = S ? (S.lang_setting || 'auto') : 'auto';
+    if (r.lang_changed || before !== after) setTimeout(() => location.reload(), 450);
+  }
 });
 $('chk-autostart').addEventListener('change', async e => {
   const r = await post('/api/settings', {autostart: e.target.checked});
-  if (!r.ok) toast('设置开机自启失败', false);
+  if (!r.ok) toast(T('js.autostart_failed'), false);
   refreshState();
 });
 $('btn-refresh-data').addEventListener('click', async () => {
   await post('/api/refresh');
-  toast('已开始刷新数据…', true);
+  toast(T('js.refresh_started'), true);
   refreshState();
 });
 $('btn-pickdir').addEventListener('click', async () => {
-  toast('请在弹出的窗口里选择文件夹…', true);
+  toast(T('js.pickdir_prompt'), true);
   const r = await post('/api/pickdir');
   if (r.path) $('in-path').value = r.path;
 });
 $('btn-openfolder').addEventListener('click', async () => {
   const r = await post('/api/openfolder');
-  if (!r.ok) toast(r.error || '打开失败', false);
+  if (!r.ok) toast(r.error || T('js.open_failed'), false);
 });
 $('btn-quit').addEventListener('click', async () => {
-  if (!confirm('确定退出 AnnaSeed？做种会停止。')) return;
+  if (!confirm(T('js.quit_confirm'))) return;
   try { await post('/api/quit'); } catch (e) {}
-  document.body.innerHTML = '<div style="padding:40px;font:16px sans-serif">AnnaSeed 已退出，可以关闭此页面。</div>';
+  document.body.innerHTML = '<div style="padding:40px;font:16px sans-serif">' + esc(T('js.quit_done')) + '</div>';
 });
 
 $('btn-recommend').addEventListener('click', async () => {
@@ -559,7 +586,7 @@ $('btn-recommend').addEventListener('click', async () => {
   if (!r.ok) { toast(r.error, false); return; }
   pick = r; pickSel.clear(); r.items.forEach(i => pickSel.add(i.btih));
   renderPick();
-  if (!r.count) toast('这个预算内没有可选的种子，试试调大预算或换方案', false);
+  if (!r.count) toast(T('js.pick.none'), false);
 });
 $('btn-pick-clear').addEventListener('click', () => {
   pick = null; pickSel.clear();
@@ -580,10 +607,10 @@ document.addEventListener('change', e => {
 $('btn-start').addEventListener('click', async () => {
   if (!pick) return;
   const btihs = pick.items.filter(i => pickSel.has(i.btih)).map(i => i.btih);
-  if (!btihs.length) { toast('请先勾选要做种的种子', false); return; }
+  if (!btihs.length) { toast(T('js.pick.need_select'), false); return; }
   const r = await post('/api/start', {btihs});
   if (!r.ok) { toast(r.error, false); return; }
-  toast('已加入任务：' + r.added + ' 个，共 ' + r.add_gb + ' GB' + (r.skipped ? '（跳过 ' + r.skipped + ' 个）' : ''), true);
+  toast(T('js.started', {added: r.added, gb: r.add_gb, skipped: r.skipped ? T('js.started_skipped', {n: r.skipped}) : ''}), true);
   pick = null; pickSel.clear(); $('pick-box').hidden = true; $('pick-empty').hidden = false;
   refreshState();
 });
@@ -599,7 +626,7 @@ $('task-body').addEventListener('click', async e => {
     const del = $('chk-deldata').checked;
     const t = (S.torrents || []).find(x => x.btih === btih);
     const name = (t && t.name) ? t.name.slice(0, 60) : btih;
-    const msg = '移除「' + name + '」？\n' + (del ? '已下载的文件也会被删除。' : '已下载的文件会保留在磁盘上。');
+    const msg = T('js.remove_confirm', {name: name, detail: del ? T('js.remove_del') : T('js.remove_keep')});
     if (!confirm(msg)) return;
     const r = await post('/api/remove', {btih, delete_data: del});
     if (!r.ok) toast(r.error, false);
@@ -609,28 +636,31 @@ $('task-body').addEventListener('click', async e => {
 
 function renderPortTest(r){
   const box = $('porttest-result'); box.hidden = false;
-  if (!r.ok) { box.innerHTML = '<span class="badred">测试失败：' + esc(r.error || '未知错误') + '</span>'; return; }
+  if (!r.ok) { box.innerHTML = '<span class="badred">' + esc(T('js.porttest.fail', {err: r.error || T('js.porttest.unknown_err')})) + '</span>'; return; }
   const head = r.reachable > 0
-    ? '<span class="good">✔ 外部节点 ' + r.reachable + '/' + r.checked + ' 能连到 ' + esc(r.ip) + ':' + r.port + ' —— 端口可达</span>'
-    : '<span class="badred">✘ 外部 ' + r.checked + ' 个节点都连不上 ' + esc(r.ip) + ':' + r.port + ' —— 端口不可达（做种效率会很差）</span>';
-  const nodes = (r.nodes || []).map(n => '<li>' + esc(n.node) + '：' + (n.ok ? ('通，' + n.time + ' 秒') : ('不通（' + esc(n.err || '超时') + '）')) + '</li>').join('');
+    ? '<span class="good">' + esc(T('js.porttest.ok', {reachable: r.reachable, checked: r.checked, ip: r.ip, port: r.port})) + '</span>'
+    : '<span class="badred">' + esc(T('js.porttest.bad', {checked: r.checked, ip: r.ip, port: r.port})) + '</span>';
+  const nodes = (r.nodes || []).map(n => T('js.porttest.node_line', {
+    node: esc(n.node),
+    result: n.ok ? esc(T('js.porttest.node_ok', {time: n.time})) : esc(T('js.porttest.node_bad', {err: n.err || T('js.porttest.timeout')}))
+  })).join('');
   let extra = '';
   if (r.reachable === 0) {
-    extra = '<div class="small" style="margin-top:6px">怎么办：① 在路由器 / 光猫里把 <b>' + r.port + '</b> 的 TCP+UDP 端口映射（转发）到本机内网 IP；② Windows 防火墙放行 ' + r.port + ' 端口；③ 如果光猫是路由模式（双层 NAT），改桥接或在外层也做映射；④ 实在不行，做种效率会受限，但仍可参与。</div>';
+    extra = '<div class="small" style="margin-top:6px">' + T('js.porttest.advice', {port: r.port}) + '</div>';
   }
   box.innerHTML = head +
     (nodes ? '<ul class="small" style="margin:6px 0 0;padding-left:20px">' + nodes + '</ul>' : '') + extra +
-    '<div class="small muted" style="margin-top:6px">只测了 TCP（UDP 用同一个端口，同样需要映射）。' + (r.link ? ' 检测页面：' + esc(r.link) : '') + '</div>';
+    '<div class="small muted" style="margin-top:6px">' + esc(T('js.porttest.note')) + (r.link ? esc(T('js.porttest.link', {link: r.link})) : '') + '</div>';
 }
 $('btn-porttest').addEventListener('click', async () => {
   const btn = $('btn-porttest'); btn.disabled = true;
-  const old = btn.textContent; btn.textContent = '测试中…（最多约 25 秒）';
+  const old = btn.textContent; btn.textContent = T('js.porttest.running');
   try {
     const r = await post('/api/port_test');
     renderPortTest(r);
   } catch (e) {
     $('porttest-result').hidden = false;
-    $('porttest-result').innerHTML = '<span class="badred">测试请求失败：' + esc(e.message || e) + '</span>';
+    $('porttest-result').innerHTML = '<span class="badred">' + esc(T('js.porttest.request_failed', {err: e.message || e})) + '</span>';
   }
   btn.disabled = false; btn.textContent = old;
 });
@@ -641,8 +671,22 @@ refreshState().then(() => setInterval(refreshState, 2000));
 </html>
 """
 
+_HTML_LANG = {"zh": "zh-CN", "en": "en", "ru": "ru"}
+_PLACEHOLDER_RE = re.compile(r"\{\{([a-zA-Z0-9_.]+)\}\}")
 
-def pick_directory(initial=""):
+
+def render_html(lang="zh"):
+    """把模板里的 {{ui.*}} 占位符与 I18N / LANG 注入为指定语言的页面。"""
+    lang = lang if lang in i18n.LANGS else "zh"
+    table = i18n.MESSAGES[lang]
+    html = _PLACEHOLDER_RE.sub(lambda m: table.get(m.group(1), i18n.t("zh", m.group(1))), UI_HTML)
+    js = json.dumps(table, ensure_ascii=False).replace("</", "<\\/")
+    html = html.replace("__HTML_LANG__", _HTML_LANG.get(lang, "zh-CN"))
+    html = html.replace("__I18N_JSON__", js).replace("__LANG__", lang)
+    return html
+
+
+def pick_directory(initial="", lang="zh"):
     """原生文件夹选择框（Windows 下在请求线程里临时建一个 Tk）。"""
     try:
         import tkinter as tk
@@ -654,7 +698,7 @@ def pick_directory(initial=""):
         except Exception:  # noqa: BLE001
             pass
         start = initial if initial and os.path.isdir(initial) else os.path.expanduser("~")
-        p = filedialog.askdirectory(initialdir=start, title="选择保存位置")
+        p = filedialog.askdirectory(initialdir=start, title=i18n.t(lang, "ui.dialog.pickdir"))
         try:
             root.destroy()
         except Exception:  # noqa: BLE001
@@ -664,10 +708,10 @@ def pick_directory(initial=""):
         return ""
 
 
-def open_folder(path):
+def open_folder(path, lang="zh"):
     try:
         if not path:
-            return {"ok": False, "error": "没有保存位置"}
+            return {"ok": False, "error": i18n.t(lang, "app.err.no_save_path")}
         os.makedirs(path, exist_ok=True)
         if os.name == "nt":
             os.startfile(path)  # noqa: S606
@@ -681,11 +725,15 @@ def open_folder(path):
 
 
 class Handler(BaseHTTPRequestHandler):
-    server_version = "AnnaSeed/0.1"
+    server_version = "AnnaSeed"
     app = None
 
     def log_message(self, fmt, *args):  # 静音
         pass
+
+    def version_string(self):
+        ver = getattr(self.app, "version", "") if self.app is not None else ""
+        return "AnnaSeed/%s" % (ver or "0.4")
 
     def _send(self, code, body, ctype="application/json; charset=utf-8"):
         if isinstance(body, str):
@@ -740,7 +788,8 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):  # noqa: N802
         path = self.path.split("?", 1)[0]
         if path in ("/", "/index.html"):
-            self._send(200, UI_HTML, "text/html; charset=utf-8")
+            lang = getattr(self.app, "lang", "zh")
+            self._send(200, render_html(lang), "text/html; charset=utf-8")
         elif path == "/api/state":
             self._json(self.app.snapshot())
         elif path == "/favicon.ico":
@@ -757,6 +806,7 @@ class Handler(BaseHTTPRequestHandler):
             return self._delegate_qb("POST")
         try:
             body = self._body()
+            lang = getattr(app, "lang", "zh")
             if path == "/api/settings":
                 res = app.update_settings(body)
             elif path == "/api/recommend":
@@ -772,9 +822,9 @@ class Handler(BaseHTTPRequestHandler):
             elif path == "/api/port_test":
                 res = app.port_test()
             elif path == "/api/pickdir":
-                res = {"ok": True, "path": pick_directory(app.settings.get("save_path", ""))}
+                res = {"ok": True, "path": pick_directory(app.settings.get("save_path", ""), lang=lang)}
             elif path == "/api/openfolder":
-                res = open_folder(app.settings.get("save_path", ""))
+                res = open_folder(app.settings.get("save_path", ""), lang=lang)
             elif path == "/api/quit":
                 app.stop_event.set()
                 res = {"ok": True}

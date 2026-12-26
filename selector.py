@@ -18,6 +18,8 @@ import time
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor, as_completed
 
+import i18n
+
 # 国内网络下 raw.githubusercontent / jsdelivr 经常 403 或超时；多源并发，谁先返回有效数据用谁。
 DATA_URLS = [
     # 中文镜像站，直接托管 ATor 的完整 swarm_triage.json；放在首位让能访问它的用户优先使用。
@@ -46,33 +48,37 @@ def _fetch_url(url, timeout=10):
         blob = resp.read()
     parsed = json.loads(blob.decode("utf-8"))
     if not isinstance(parsed.get("rows"), list) or len(parsed["rows"]) < 100:
-        raise ValueError("返回内容不是 swarm_triage 数据")
+        raise ValueError(i18n.t("zh", "data.err.bad_payload"))
     return blob
 
 DANGER_ORDER = {"dead": 0, "critical": 1, "endangered": 2, "healthy": 3, "unknown": 4}
 S_BONUS = {"supply-limited": -2, "stable": 0, "fragment": 5, "gone": 10}  # 数据里目前没有 swarm_state，保留映射
 T_BONUS = {"hemorrhaging": -3, "bleeding": -1, "new": 0, "stable": 0, "recovering": 1, "rallying": 3}
 
-STRATEGIES = {
-    "mixed-rescue": "混合推荐（濒危 / 勉强 各来一点）",
-    "danger-first": "最危险优先（做种者最少的先来）",
-    "anna-formula": "按 Anna 评分（分数越低越优先）",
-    "smallest-first": "小的优先（同预算装下最多种）",
-    "biggest-impact": "大的优先（最危险 + 体积最大）",
-}
+STRATEGY_IDS = ("mixed-rescue", "danger-first", "anna-formula", "smallest-first", "biggest-impact")
+SCOPE_IDS = ("critical", "need")
+DANGER_IDS = ("dead", "critical", "endangered", "healthy", "unknown")
 
-SCOPES = {
-    "critical": "只选濒危（1–2 个做种者）",
-    "need": "濒危 + 勉强（1–5 个做种者）",
-}
 
-DANGER_ZH = {
-    "dead": "死种",
-    "critical": "濒危",
-    "endangered": "勉强",
-    "healthy": "健康",
-    "unknown": "未知",
-}
+def strategy_labels(lang):
+    """选种方案 id → 当前语言的显示文本。"""
+    return {k: i18n.t(lang, "strategy." + k) for k in STRATEGY_IDS}
+
+
+def scope_labels(lang):
+    """选种范围 id → 当前语言的显示文本。"""
+    return {k: i18n.t(lang, "scope." + k) for k in SCOPE_IDS}
+
+
+def danger_labels(lang):
+    """危险等级 id → 当前语言的显示文本。"""
+    return {k: i18n.t(lang, "danger." + k) for k in DANGER_IDS}
+
+
+# 兼容旧代码：默认中文标签
+STRATEGIES = strategy_labels("zh")
+SCOPES = scope_labels("zh")
+DANGER_ZH = danger_labels("zh")
 
 
 def _fnum(v, default=0.0):
@@ -193,18 +199,42 @@ def recommend(rows, budget_gb, strategy="mixed-rescue", scope="critical",
 class DataStore:
     """swarm_triage.json 的本地缓存 + 下载刷新。"""
 
-    def __init__(self, cache_dir):
+    def __init__(self, cache_dir, lang="zh"):
         self.cache_dir = cache_dir
         self.path = os.path.join(cache_dir, "swarm_triage.json")
         self._lock = threading.RLock()
+        self.lang = lang if lang in i18n.LANGS else "zh"
         self.rows = []
         self.stats = {}
         self.meta = {"scrape_time": None, "fetched_at": None, "source": "", "count": 0,
-                     "ok": False, "error": "", "warning": "", "stale": True}
+                     "ok": False, "error": "", "warning": "", "warning_key": "", "warning_args": {},
+                     "stale": True}
         self._refreshing = False
         # 首次运行或缓存损坏时先加载内置基线，保证国内断网也能直接选种；后台再尝试在线刷新。
         if not self.load():
             self.load_baseline()
+
+    # ---------- 语言 ----------
+    def set_lang(self, lang):
+        """切换语言，并按新语言重新渲染提示文本（不改变数据本身）。"""
+        lang = i18n.normalize_lang(lang)
+        with self._lock:
+            self.lang = lang if lang in i18n.LANGS else "zh"
+            key = self.meta.get("warning_key")
+            if key:
+                self.meta["warning"] = i18n.t(self.lang, key, **self._fmt_args(self.meta.get("warning_args") or {}))
+
+    def _fmt_args(self, args):
+        out = dict(args)
+        if "source" in out:
+            out["source"] = i18n.source_label(self.lang, out["source"])
+        return out
+
+    def _warn(self, key, **args):
+        """记录提示：保留 key/args（供切换语言后重建）与当前语言的 warning 文本。"""
+        self.meta["warning_key"] = key
+        self.meta["warning_args"] = dict(args)
+        self.meta["warning"] = i18n.t(self.lang, key, **self._fmt_args(args))
 
     # ---------- 读内置基线 ----------
     def load_baseline(self):
@@ -216,7 +246,7 @@ class DataStore:
                 raise ValueError("baseline rows too few: %d" % len(rows))
         except Exception as e:  # noqa: BLE001
             with self._lock:
-                self.meta["error"] = "本地缓存与内置基线均不可用：%s" % e
+                self.meta["error"] = i18n.t(self.lang, "data.err.baseline_unavailable", err=e)
                 self.meta["ok"] = False
             return False
         st = raw.get("stats", {}) or {}
@@ -232,8 +262,8 @@ class DataStore:
                 "source": "内置基线",
                 "stale": True,
                 "error": "",
-                "warning": "当前使用内置基线数据（%d 行）；联网恢复后会自动刷新。" % len(rows),
             })
+            self._warn("data.warn.baseline", n=len(rows))
         return True
 
     # ---------- 读本地缓存 ----------
@@ -247,7 +277,7 @@ class DataStore:
         except Exception as e:  # noqa: BLE001
             with self._lock:
                 if not self.rows:
-                    self.meta.update({"error": "本地缓存不可用：%s" % e, "ok": False})
+                    self.meta.update({"error": i18n.t(self.lang, "data.err.cache_unavailable", err=e), "ok": False})
                 # A cache read failure must not erase a usable baseline/cache
                 # status established earlier in this process.
             return bool(self.rows)
@@ -264,6 +294,8 @@ class DataStore:
                 "ok": True,
                 "error": "",
                 "warning": "",
+                "warning_key": "",
+                "warning_args": {},
                 "stale": False,
                 "source": "本地缓存",
             })
@@ -292,7 +324,8 @@ class DataStore:
                     fut.cancel()
                 pool.shutdown(wait=False, cancel_futures=True)
             if data is None:
-                raise RuntimeError("所有数据源均不可达：" + ("; ".join(errors[-3:]) or "unknown"))
+                raise RuntimeError(i18n.t(self.lang, "data.err.all_sources_failed",
+                                          errors=("; ".join(errors[-3:]) or "unknown")))
 
             os.makedirs(self.cache_dir, exist_ok=True)
             tmp = self.path + ".tmp"
@@ -305,6 +338,8 @@ class DataStore:
                     self.meta["source"] = "在线刷新"
                     self.meta["stale"] = False
                     self.meta["warning"] = ""
+                    self.meta["warning_key"] = ""
+                    self.meta["warning_args"] = {}
                 return True
             return False
         except Exception as e:  # noqa: BLE001
@@ -314,10 +349,10 @@ class DataStore:
                     self.meta["ok"] = True
                     self.meta["error"] = ""
                     self.meta["stale"] = True
-                    self.meta["warning"] = "在线刷新暂不可用，继续使用%s（%d 行）；不影响已有任务和选种。" % (
-                        self.meta.get("source") or "现有数据", len(self.rows))
+                    self._warn("data.warn.refresh_failed",
+                               source=self.meta.get("source") or "现有数据", n=len(self.rows))
                 else:
-                    self.meta["error"] = "刷新失败：%s" % e
+                    self.meta["error"] = i18n.t(self.lang, "data.err.refresh_failed", err=e)
                     self.meta["ok"] = False
             return bool(self.rows)
         finally:
