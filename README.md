@@ -29,13 +29,18 @@ It recommends **endangered torrents (1–5 seeders)**, lets you confirm, downloa
 - 5 selection strategies: `mixed-rescue` / `danger-first` / `anna-formula` / `smallest-first` / `biggest-impact`
 - Your choice of disk budget, save path, upload/download limits, max concurrent downloads, listen port
 - System tray, single-instance mutex, one-click port reachability self-test, per-task rescue statistics
-- Bundled ATor baseline + multiple mirrors: a fresh installation remains usable when public hosts are blocked
+- Bundled ATor baseline + 11 mirrors, including the Chinese saveanna.org endpoint: a fresh installation remains usable when public hosts are blocked
 - Optional qBittorrent WebUI API v2 for PeerBanHelper: ban peers, sync torrents, add/remove trackers, set limits
 - Pure local: no telemetry, console binds `127.0.0.1` only · Windows x64 · Python 3.12 + libtorrent 2.1.3 · MIT
 
 **Download**: [Releases](https://github.com/Ningqifeng2026/AnnaSeed/releases) → `AnnaSeed.exe` → run → accept the consent notice → *生成推荐列表* → *开始做种选中项*.
 
 > Seeding means uploading. Anna's Archive torrents are mostly copyrighted works; use this tool only where you understand and accept the legal risk. See [安全与法律提醒](#安全与法律提醒请务必读).
+
+## v0.3.1
+
+- 数据源优先加入中文镜像站 [`saveanna.org/data/swarm_triage.json`](https://saveanna.org/data/swarm_triage.json)，提供完整 ATor JSON 直连地址；不可达时仍自动回退到其余 10 个镜像和内置基线。
+- 当前在线镜像总数 11 个。
 
 ## v0.3.0 新增
 
@@ -138,7 +143,7 @@ engine.py：libtorrent session（DHT / LSD / UPnP / NAT-PMP / 上传下载限速
 
 ### 数据
 
-- 来源：ATor 的 `data` 分支 `swarm_triage.json`；同时尝试 raw.githubusercontent.com、多个 jsDelivr 节点和 GitHub 镜像，任一有效响应即可使用。
+- 来源：ATor 的 `data` 分支 `swarm_triage.json`；优先尝试中文镜像站 `saveanna.org`，同时尝试 raw.githubusercontent.com、多个 jsDelivr 节点和 GitHub 镜像，任一有效响应即可使用。
 - exe 内置完整离线基线（25,520 行）；首次启动无缓存或所有在线源都失败时，直接使用基线生成推荐。
 - 数据超过 2 小时（或本地没有）会自动后台刷新；页面右上角可手动「刷新数据」。离线时显示「离线可用」及基线时间，不会把缓存/基线当成致命错误。
 - 数据加载后立即精简字段，只保留界面与选种需要的 15 个字段。

@@ -26,7 +26,7 @@ from selector import DataStore, DANGER_ZH, SCOPES, STRATEGIES, recommend
 
 _DANGER_RANK = {"dead": 0, "critical": 1, "endangered": 2, "healthy": 3}
 
-VERSION = "0.3.0"
+VERSION = "0.3.1"
 APP_NAME = "AnnaSeed"
 RUN_KEY = r"Software\Microsoft\Windows\CurrentVersion\Run"
 

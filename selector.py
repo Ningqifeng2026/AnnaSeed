@@ -20,6 +20,8 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 
 # 国内网络下 raw.githubusercontent / jsdelivr 经常 403 或超时；多源并发，谁先返回有效数据用谁。
 DATA_URLS = [
+    # 中文镜像站，直接托管 ATor 的完整 swarm_triage.json；放在首位让能访问它的用户优先使用。
+    "https://saveanna.org/data/swarm_triage.json",
     "https://raw.githubusercontent.com/Project-ELYX/ATor/data/swarm_triage.json",
     "https://cdn.jsdelivr.net/gh/Project-ELYX/ATor@data/swarm_triage.json",
     "https://fastly.jsdelivr.net/gh/Project-ELYX/ATor@data/swarm_triage.json",

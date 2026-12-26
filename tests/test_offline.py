@@ -17,6 +17,10 @@ import selector  # noqa: E402
 
 
 class OfflineBaselineTests(unittest.TestCase):
+    def test_domestic_mirror_is_first_and_total_sources_are_eleven(self):
+        self.assertEqual(selector.DATA_URLS[0], "https://saveanna.org/data/swarm_triage.json")
+        self.assertEqual(len(selector.DATA_URLS), 11)
+
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory(prefix="annaseed_offline_test_")
         self.addCleanup(self.tmp.cleanup)

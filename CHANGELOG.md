@@ -1,5 +1,12 @@
 # 更新日志 / Changelog
 
+## v0.3.1 — 2026-12-26
+
+- 数据源优先加入中文镜像站 `saveanna.org/data/swarm_triage.json`（完整 ATor JSON 直连地址）。
+- 在线镜像总数从 10 个增至 11 个；不可达时仍自动回退到其余镜像和内置离线基线。
+- 已实测该端点返回 25,386 行完整 JSON，字段与 ATor 一致，可通过 AnnaSeed 数据加载与选种流程。
+- exe 体积 37.3 MB（含完整离线基线）。
+
 ## v0.3.0 — 2026-12-26
 
 - **PeerBanHelper（PBH）兼容**：内置 qBittorrent WebUI API v2 服务，支持登录鉴权、任务与 Peer 同步、封禁 IP、tracker 增删、限速和监听端口设置
@@ -15,7 +22,7 @@
 - **一键端口可达性自检**：公网 IP（ipify → icanhazip → ifconfig.me）+ check-host.net 外部 TCP 探测；显示 UPnP/NAT-PMP 状态、监听状态、入站连接数（累计 + 最近 10 分钟）
 - **救治统计**：每个任务记录加入时做种者数；数据刷新后对比 `live_seeders` / `danger` → 「脱离危险档」/「已救活」（sticky，不因回落撤销；加入时即 healthy 的不计）
 - 新增截图与 GitHub Pages 主页（`docs/`）、`LICENSE`（MIT）
-- exe 体积 37.3 MB（含 libtorrent + pystray + Pillow + 完整离线基线）
+- exe 体积 34.3 MB（含 libtorrent + pystray + Pillow）
 
 ## v0.1.0 — 2026-12-26
 

@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>AnnaSeed — Anna's Archive 半自动做种壳（本地 · 单文件 exe · MIT）</title>
-<meta name="description" content="AnnaSeed：给 Anna's Archive / ATor 做种项目用的纯本地半自动做种壳。内置离线数据基线，按预算推荐濒危种子，libtorrent 下载并长期做种，支持 PeerBanHelper。Windows 单文件 exe，MIT 开源。">
+<meta name="description" content="AnnaSeed：给 Anna's Archive / ATor 做种项目用的纯本地半自动做种壳。内置离线数据基线与 11 个在线镜像（含 saveanna.org），按预算推荐濒危种子，libtorrent 下载并长期做种，支持 PeerBanHelper。Windows 单文件 exe，MIT 开源。">
 <meta name="keywords" content="AnnaSeed, Anna's Archive, 安娜的档案, 做种, 保种, seeding, ATor, swarm_triage, libtorrent, BitTorrent, 磁力, magnet, PeerBanHelper, PBH, 离线, offline">
 <link rel="canonical" href="https://ningqifeng2026.github.io/AnnaSeed/">
 <meta property="og:type" content="website">
@@ -70,7 +70,7 @@
     <strong>你勾选确认</strong> → 内置 libtorrent 引擎下载 → 完成后<strong>长期做种</strong>（不设比率上限）。
   </p>
   <div class="btns">
-    <a class="btn" href="https://github.com/Ningqifeng2026/AnnaSeed/releases/latest">下载 AnnaSeed.exe（Windows x64 · v0.3.0）</a>
+    <a class="btn" href="https://github.com/Ningqifeng2026/AnnaSeed/releases/latest">下载 AnnaSeed.exe（Windows x64 · v0.3.1）</a>
     <a class="btn ghost" href="https://github.com/Ningqifeng2026/AnnaSeed">GitHub 源码</a>
     <a class="btn ghost" href="https://github.com/Ningqifeng2026/AnnaSeed/releases">更新日志 / 历史版本</a>
   </div>
@@ -122,7 +122,7 @@
 
 <section>
   <h2>English</h2>
-  <p class="en"><strong>AnnaSeed</strong> is a local, single-exe, semi-automatic seeding shell for the Anna's Archive preservation effort, driven by Project-ELYX/ATor's <code>swarm_triage.json</code>. It recommends endangered torrents with 1–5 seeders, lets you confirm, downloads with an embedded libtorrent engine and seeds indefinitely. A complete ATor baseline is bundled for first-run/offline use, with 10 online mirrors tried concurrently. An optional qBittorrent WebUI API v2 endpoint enables PeerBanHelper integration. No telemetry; localhost-only by default; Windows x64; MIT licensed.</p>
+  <p class="en"><strong>AnnaSeed</strong> is a local, single-exe, semi-automatic seeding shell for the Anna's Archive preservation effort, driven by Project-ELYX/ATor's <code>swarm_triage.json</code>. It recommends endangered torrents with 1–5 seeders, lets you confirm, downloads with an embedded libtorrent engine and seeds indefinitely. A complete ATor baseline is bundled for first-run/offline use, with 11 online mirrors tried concurrently, including saveanna.org. An optional qBittorrent WebUI API v2 endpoint enables PeerBanHelper integration. No telemetry; localhost-only by default; Windows x64; MIT licensed.</p>
   <p class="en"><a href="https://github.com/Ningqifeng2026/AnnaSeed/releases/latest">Download</a> · <a href="https://github.com/Ningqifeng2026/AnnaSeed#english">README (English section)</a></p>
 </section>
 
@@ -135,7 +135,7 @@
 </section>
 
 <footer>
-  <div>AnnaSeed · Windows 10/11 x64 · Python 3.12 + libtorrent 2.1.3 · v0.3.0 · MIT License · <a href="https://github.com/Ningqifeng2026/AnnaSeed">github.com/Ningqifeng2026/AnnaSeed</a> · 数据来源 <a href="https://github.com/Project-ELYX/ATor">Project-ELYX/ATor</a></div>
+  <div>AnnaSeed · Windows 10/11 x64 · Python 3.12 + libtorrent 2.1.3 · v0.3.1 · MIT License · <a href="https://github.com/Ningqifeng2026/AnnaSeed">github.com/Ningqifeng2026/AnnaSeed</a> · 数据来源 <a href="https://github.com/Project-ELYX/ATor">Project-ELYX/ATor</a></div>
 </footer>
 
 </div>
@@ -146,7 +146,7 @@
   "name":"AnnaSeed",
   "operatingSystem":"Windows 10/11 (x64)",
   "applicationCategory":"UtilitiesApplication",
-  "softwareVersion":"0.3.0",
+  "softwareVersion":"0.3.1",
   "license":"https://opensource.org/licenses/MIT",
   "offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},
   "downloadUrl":"https://github.com/Ningqifeng2026/AnnaSeed/releases",
