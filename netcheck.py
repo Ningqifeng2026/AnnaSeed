@@ -16,12 +16,19 @@ _UA = {"User-Agent": "Mozilla/5.0 (AnnaSeed port-check)", "Accept": "application
 _IP_RE = re.compile(r"^[0-9a-fA-F:.]+$")
 
 
-def get_public_ip(timeout=8):
-    for url in ("https://api.ipify.org", "https://ipv4.icanhazip.com", "https://ifconfig.me/ip"):
+def get_public_ip(timeout=6):
+    # 多源，含国内可访问的 ipip / ip.sb / 3322；返回文本里可能带“当前 IP：”等标签。
+    for url in ("https://api.ipify.org", "https://ipv4.icanhazip.com", "https://ifconfig.me/ip",
+                "https://api.ip.sb/ip", "https://ipinfo.io/ip", "https://myip.ipip.net",
+                "https://ip.3322.net"):
         try:
-            req = urllib.request.Request(url, headers={"User-Agent": "AnnaSeed/0.1"})
+            req = urllib.request.Request(url, headers={"User-Agent": "AnnaSeed/0.3"})
             with urllib.request.urlopen(req, timeout=timeout) as r:
-                ip = r.read().decode("utf-8", "replace").strip()
+                text = r.read().decode("utf-8", "replace")
+            m = re.search(r"(?<![\d.])((?:\d{1,3}\.){3}\d{1,3})(?![\d.])", text)
+            if m:
+                return m.group(1)
+            ip = text.strip()
             if ip and len(ip) <= 60 and _IP_RE.match(ip):
                 return ip
         except Exception:  # noqa: BLE001
@@ -90,7 +97,8 @@ def port_test(port, external_ip=""):
     try:
         out = check_tcp(ip, port, max_nodes=4)
     except Exception as e:  # noqa: BLE001
-        res["error"] = "外部检测服务 check-host.net 不可用：%s" % e
+        res["error"] = ("外部探测服务暂不可达（国内网络可能无法访问境外节点）：%s。"
+                        "不影响下载/做种；请确认路由器已映射 BT 端口，或稍后网络通畅时重试。") % e
         return res
     nodes = out["nodes"]
     res["nodes"] = nodes

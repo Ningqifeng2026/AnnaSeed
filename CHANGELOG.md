@@ -1,12 +1,21 @@
 # 更新日志 / Changelog
 
+## v0.3.0 — 2026-12-26
+
+- **PeerBanHelper（PBH）兼容**：内置 qBittorrent WebUI API v2 服务，支持登录鉴权、任务与 Peer 同步、封禁 IP、tracker 增删、限速和监听端口设置
+- **首次启动离线也能用**：exe 内置完整 ATor 基线（25,520 行）；空缓存或 GitHub / jsDelivr 被墙时仍可生成推荐
+- **多镜像并发刷新**：10 个在线源竞争，首个有效结果即用；全部失败时保留缓存或内置基线并显示「离线可用」
+- 公网 IP 检测增加多个备用服务；端口探测超时明确提示外部服务不可达不影响下载/做种
+- 修复刷新失败时 API 返回失败、新用户被致命错误挡住的问题
+- 新增断网基线回退与 PBH API 自动化测试
+
 ## v0.2.0 — 2026-12-26
 
 - **系统托盘 + 单实例互斥**：关闭浏览器后驻留托盘；重复双击 exe 直接打开已运行实例的控制台
 - **一键端口可达性自检**：公网 IP（ipify → icanhazip → ifconfig.me）+ check-host.net 外部 TCP 探测；显示 UPnP/NAT-PMP 状态、监听状态、入站连接数（累计 + 最近 10 分钟）
 - **救治统计**：每个任务记录加入时做种者数；数据刷新后对比 `live_seeders` / `danger` → 「脱离危险档」/「已救活」（sticky，不因回落撤销；加入时即 healthy 的不计）
 - 新增截图与 GitHub Pages 主页（`docs/`）、`LICENSE`（MIT）
-- exe 体积 34.3 MB（含 libtorrent + pystray + Pillow）
+- exe 体积 37.3 MB（含 libtorrent + pystray + Pillow + 完整离线基线）
 
 ## v0.1.0 — 2026-12-26
 

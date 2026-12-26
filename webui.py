@@ -29,6 +29,7 @@ body{font:14px/1.55 -apple-system,"Segoe UI","Microsoft YaHei",system-ui,sans-se
 .top-right{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 .pill{font-size:12px;color:var(--muted);background:#f3f4f6;border:1px solid var(--line);padding:3px 9px;border-radius:999px}
 .pill.bad{color:#b91c1c;border-color:#fecaca;background:#fef2f2}
+.pill.warn{color:#92400e;border-color:#fde68a;background:#fffbeb}
 .card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:18px 20px;margin:16px 0;box-shadow:0 1px 2px rgba(0,0,0,.03)}
 .card-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:12px;flex-wrap:wrap}
 h2{font-size:16px;margin:0}
@@ -103,7 +104,7 @@ pre#logs{background:#0f172a;color:#cbd5e1;border-radius:8px;padding:10px 12px;fo
       <li><b>做种 = 上传。</b>本工具下载并长期做种的，是 Anna's Archive 档案中的种子，其中大部分是受版权保护的书刊。上传 / 传播可能违反著作权法（在中国内地可能涉及《著作权法》信息网络传播权乃至《刑法》第 217 条；境外可能收到 ISP 警告函或面临诉讼）。<b>是否参与、承担何种风险，由你自己判断并负责。</b></li>
       <li><b>会占用你的硬盘、上行带宽和在线时间。</b>默认上传限速 1024 KB/s、空间预算 50 GB，都可以在设置里改；任务半自动：先“生成推荐”，你勾选确认后才开始。</li>
       <li><b>死种不会被选中。</b>没有做种者的种子没有可用的数据源，加磁力也下不动；本工具只选有 1 个以上做种者的种子（默认只选 1–2 个做种者的“濒危”种子）。</li>
-      <li><b>纯本地，无上报。</b>不会上报你做种了什么；只在刷新时访问 ATor 的数据分支获取种子清单。</li>
+      <li><b>纯本地，无上报。</b>不会上报你做种了什么；只在刷新时访问 ATor 的数据分支及其镜像获取种子清单，断网时用内置基线。</li>
     </ol>
     <p class="muted small">本工具只提供选种 / 加种 / 做种的自动化，不内置任何种子或书目，不对内容合法性作任何担保。</p>
     <div class="modal-actions"><button id="btn-consent" class="btn primary">我已了解并同意，继续</button></div>
@@ -170,6 +171,31 @@ pre#logs{background:#0f172a;color:#cbd5e1;border-radius:8px;padding:10px 12px;fo
       <div class="field checkbox">
         <label><input type="checkbox" id="chk-skipmeta"> 跳过“元数据”种子（只下真正的书刊 / 文件）</label>
       </div>
+    </div>
+    <div class="card" style="margin-top:12px">
+      <b>PeerBanHelper（PBH，反吸血）兼容</b>
+      <div class="muted small" style="margin:4px 0 8px">AnnaSeed 内嵌 libtorrent，PBH 连不上；开启后 AnnaSeed 会提供一个独立的 qBittorrent WebUI 兼容端口，PBH 里选「qBittorrent」即可。默认仅本机可访问。</div>
+      <div class="grid">
+        <div class="field checkbox">
+          <label><input type="checkbox" id="chk-pbh-enabled"> 启用 qBittorrent 兼容接口</label>
+        </div>
+        <div class="field">
+          <label>兼容端口（独立于 BT 监听端口）</label>
+          <input id="in-pbh-port" type="number" min="1" max="65535" step="1">
+        </div>
+        <div class="field">
+          <label>用户名</label>
+          <input id="in-pbh-user" type="text" autocomplete="off">
+        </div>
+        <div class="field">
+          <label>密码</label>
+          <input id="in-pbh-pass" type="password" autocomplete="new-password">
+        </div>
+        <div class="field checkbox">
+          <label><input type="checkbox" id="chk-pbh-lan"> 允许局域网访问（PBH 在 Docker 时勾选）</label>
+        </div>
+      </div>
+      <div id="pbh-hint" class="muted small" style="margin-top:8px"></div>
     </div>
     <div class="row between">
       <span class="muted">剩余可分配空间：<b id="remaining">—</b></span>
@@ -311,6 +337,11 @@ function fillSettings(s){
   $('in-timeout').value = s.metadata_timeout_min;
   $('in-port').value = s.listen_port;
   $('chk-skipmeta').checked = !!s.skip_metadata;
+  $('chk-pbh-enabled').checked = !!s.pbh_enabled;
+  $('in-pbh-port').value = s.pbh_port;
+  $('in-pbh-user').value = s.pbh_user || '';
+  $('in-pbh-pass').value = s.pbh_pass || '';
+  $('chk-pbh-lan').checked = !!s.pbh_lan;
 }
 
 function render(){
@@ -318,9 +349,13 @@ function render(){
   $('ver').textContent = 'v' + S.version; $('ver2').textContent = S.version;
 
   const pill = $('data-pill');
-  if (d.ok) pill.textContent = '数据：抓取 ' + (d.scrape_time || '—') + ' · ' + d.count + ' 个种子';
-  else pill.textContent = '数据不可用，请点“刷新数据”';
-  pill.title = [d.source, d.fetched_at ? ('本地获取于 ' + d.fetched_at) : '', d.error || ''].filter(Boolean).join(' | ');
+  if (d.ok) {
+    pill.textContent = d.stale
+      ? '数据：' + (d.source || '缓存') + ' · ' + d.count + ' 个种子 · 离线可用'
+      : '数据：抓取 ' + (d.scrape_time || '—') + ' · ' + d.count + ' 个种子';
+  } else pill.textContent = '数据不可用，请点“刷新数据”';
+  pill.title = [d.warning || '', d.source, d.fetched_at ? ('本地获取于 ' + d.fetched_at) : '', d.error || ''].filter(Boolean).join(' | ');
+  pill.classList.toggle('warn', !!d.ok && !!d.stale);
   pill.classList.toggle('bad', !d.ok);
   $('btn-refresh-data').disabled = !!S.refreshing;
   $('btn-refresh-data').textContent = S.refreshing ? '刷新中…' : '刷新数据';
@@ -399,6 +434,20 @@ function render(){
     '<br>' + pm +
     '<br><span class="small">如果长期收不到入站连接，做种效率会很低：点右上角“一键测试端口可达性”。</span>';
 
+  const pbh = S.pbh || {};
+  if (pbh.enabled) {
+    const state = pbh.running ? '<span class="good">运行中</span>' : '<span class="badred">未运行' + (pbh.error ? '：' + esc(pbh.error) : '') + '</span>';
+    const addr = pbh.lan ? 'http://<此机IP>:' + pbh.port : 'http://127.0.0.1:' + pbh.port;
+    $('net').innerHTML += '<hr><b>PeerBanHelper（PBH）兼容</b>：' + state + ' · <code>' + esc(addr) + '</code>' +
+      '<br><span class="small">在 PBH 里添加「qBittorrent」，地址填上面这串；账号 <b>' + esc(pbh.user || '') + '</b> / <b>' + esc(s.pbh_pass || '') + '</b>。' +
+      (pbh.lan ? '当前已开放局域网，请在 Windows 防火墙放行该端口。' : '当前只允许本机访问。') + '</span>';
+  } else {
+    $('net').innerHTML += '<hr><b>PeerBanHelper（PBH）兼容</b>：<span class="muted">未启用</span>';
+  }
+  $('pbh-hint').innerHTML = pbh.running
+    ? 'PBH 连接地址：<code>' + esc(pbh.url) + '</code>（类型 qBittorrent，账号 <b>' + esc(pbh.user || '') + '</b> / <b>' + esc(s.pbh_pass || '') + '</b>）'
+    : (pbh.error ? '<span class="badred">' + esc(pbh.error) + '</span>' : '');
+
   $('logs').textContent = (S.logs || []).join('\n');
   $('consent-modal').hidden = !!s.consent;
 
@@ -454,7 +503,12 @@ async function saveSettings(showToast){
     max_downloads: parseInt($('in-maxdl').value) || 2,
     metadata_timeout_min: parseInt($('in-timeout').value) || 20,
     listen_port: parseInt($('in-port').value) || 6881,
-    skip_metadata: $('chk-skipmeta').checked
+    skip_metadata: $('chk-skipmeta').checked,
+    pbh_enabled: $('chk-pbh-enabled').checked,
+    pbh_port: parseInt($('in-pbh-port').value) || 18080,
+    pbh_user: $('in-pbh-user').value.trim() || 'annaseed',
+    pbh_pass: $('in-pbh-pass').value || 'annaseed',
+    pbh_lan: $('chk-pbh-lan').checked
   };
   const r = await post('/api/settings', body);
   if (!r.ok) { if (showToast) toast(r.error || '保存失败', false); return false; }
@@ -646,6 +700,28 @@ class Handler(BaseHTTPRequestHandler):
         except Exception:  # noqa: BLE001
             pass
 
+    def _delegate_qb(self, method):
+        """把 /api/v2/* 委托给 qBittorrent 兼容层（PBH 一般用独立端口）。"""
+        import qbapi
+        qb = qbapi.QBHandler.__new__(qbapi.QBHandler)
+        qb.request = self.request
+        qb.client_address = self.client_address
+        qb.server = self.server
+        qb.command = self.command
+        qb.path = self.path
+        qb.headers = self.headers
+        qb.wfile = self.wfile
+        qb.rfile = self.rfile
+        qb.close_connection = self.close_connection
+        qb.requestline = self.requestline
+        qb.request_version = self.request_version
+        qb.server_version = "qBittorrent/4.6.7"
+        qb.sys_version = ""
+        if method == "GET":
+            qb.do_GET()
+        else:
+            qb.do_POST()
+
     def _json(self, obj, code=200):
         self._send(code, json.dumps(obj, ensure_ascii=False))
 
@@ -669,12 +745,16 @@ class Handler(BaseHTTPRequestHandler):
             self._json(self.app.snapshot())
         elif path == "/favicon.ico":
             self._send(204, b"")
+        elif path.startswith("/api/v2/"):
+            self._delegate_qb("GET")
         else:
             self._json({"ok": False, "error": "not found"}, 404)
 
     def do_POST(self):  # noqa: N802
         path = self.path.split("?", 1)[0]
         app = self.app
+        if path.startswith("/api/v2/"):
+            return self._delegate_qb("POST")
         try:
             body = self._body()
             if path == "/api/settings":

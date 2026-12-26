@@ -14,7 +14,7 @@
 
 > 拉取 ATor 的 `swarm_triage` 数据 → 按你选的方案/预算生成推荐 → **你勾选确认** → 内置 BT 引擎（libtorrent）下载 → 完成后长期做种。
 
-不打包 qBittorrent，也不依赖它：BT 内核直接内嵌 `libtorrent`（BSD-3），exe 约 36 MB（含托盘依赖 pystray + Pillow）。
+不打包 qBittorrent，也不依赖它：BT 内核直接内嵌 `libtorrent`（BSD-3），exe 约 37 MB（含托盘依赖 pystray + Pillow + 完整离线基线）。
 
 ![AnnaSeed 控制台：设置 → 选种 → 开始做种](docs/screenshot-main.png)
 
@@ -29,19 +29,33 @@ It recommends **endangered torrents (1–5 seeders)**, lets you confirm, downloa
 - 5 selection strategies: `mixed-rescue` / `danger-first` / `anna-formula` / `smallest-first` / `biggest-impact`
 - Your choice of disk budget, save path, upload/download limits, max concurrent downloads, listen port
 - System tray, single-instance mutex, one-click port reachability self-test, per-task rescue statistics
+- Bundled ATor baseline + multiple mirrors: a fresh installation remains usable when public hosts are blocked
+- Optional qBittorrent WebUI API v2 for PeerBanHelper: ban peers, sync torrents, add/remove trackers, set limits
 - Pure local: no telemetry, console binds `127.0.0.1` only · Windows x64 · Python 3.12 + libtorrent 2.1.3 · MIT
 
 **Download**: [Releases](https://github.com/Ningqifeng2026/AnnaSeed/releases) → `AnnaSeed.exe` → run → accept the consent notice → *生成推荐列表* → *开始做种选中项*.
 
 > Seeding means uploading. Anna's Archive torrents are mostly copyrighted works; use this tool only where you understand and accept the legal risk. See [安全与法律提醒](#安全与法律提醒请务必读).
 
-## v0.2.0 新增（本次）
+## v0.3.0 新增
+
+1. **首次启动离线也能用**
+   - exe 内置完整 ATor 基线数据；没有缓存或 GitHub / jsDelivr 被墙时，仍可生成推荐。
+   - 在线刷新同时尝试 10 个数据镜像；失败时保留缓存或内置基线，并明确显示「离线可用」和数据时间。
+2. **PeerBanHelper（PBH）兼容**
+   - 提供 qBittorrent WebUI API v2 兼容接口（默认 `127.0.0.1:18080`），可被 PBH 的「qBittorrent」适配器连接。
+   - 支持任务同步、Peer 列表、封禁 IP、tracker 增删、全局限速和监听端口设置。
+   - 默认仅本机访问；只有需要局域网连接 PBH 时才勾选「允许局域网访问」，并立即修改默认账号密码。
+3. **网络诊断更准确**
+   - 公网 IP 增加多个备用服务；外部端口测试失败会明确提示「第三方探测服务不可达」，不再让人误以为下载/做种已损坏。
+
+## v0.2.0 新增
 
 1. **系统托盘 + 单实例互斥锁**
    - 托盘图标（左键 = 打开控制台；右键 = 打开控制台 / 退出 AnnaSeed）；`pystray` 不可用时自动跳过、不影响运行。
    - 同一个数据目录只允许一个实例：重复双击 exe 会打印“已经在运行”并自动打开已在跑的那个控制台页面（互斥锁 = Windows 命名 Mutex，键 = 数据目录哈希；正在跑的实例把地址写在 `<data-dir>\runtime.json`）。
 2. **一键测试端口可达性**（网络状态卡片右上角按钮）
-   - 公网 IP：`api.ipify.org` → `ipv4.icanhazip.com` → `ifconfig.me/ip` 依次兜底
+   - 公网 IP：`api.ipify.org` → `ipv4.icanhazip.com` → `ifconfig.me/ip` → `api.ip.sb/ip` → `ipinfo.io/ip` → `myip.ipip.net` → `ip.3322.net` 依次兜底
    - 外部探测：check-host.net 的公开 `check-tcp` 接口，从 4 个外部节点 TCP 连 `<公网IP>:<BT监听端口>` → 显示 可达/不可达 + 每个节点结果 + 排查步骤
    - 附带：UPnP/NAT-PMP 映射结果（`portmap_alert` / `portmap_error_alert`）、监听状态、入站连接数（累计 + 最近 10 分钟）
    - **注意**：只测 TCP（UDP 用同一端口、需同样映射）；依赖 check-host.net 可达。
@@ -82,7 +96,7 @@ AnnaSeed.exe [--no-browser] [--autostart] [--port 8765] [--data-dir D:\AnnaSeed]
 
 ```
 swarm_triage.json (ATor data 分支，每 2 小时更新)
-        │  DataStore：缓存到 cache/swarm_triage.json，先试 raw.githubusercontent.com，再试 jsDelivr
+        │  DataStore：多镜像并发刷新 + 本地缓存 + exe 内置离线基线
         ▼
 selector.py：过滤（跳过死种 / 过期 / 元数据种子 / 已在任务里的）→ 5 种方案排序 → 在预算内挑满
         ▼
@@ -124,10 +138,22 @@ engine.py：libtorrent session（DHT / LSD / UPnP / NAT-PMP / 上传下载限速
 
 ### 数据
 
-- 来源：`https://raw.githubusercontent.com/Project-ELYX/ATor/data/swarm_triage.json`（备用 `cdn.jsdelivr.net/gh/Project-ELYX/ATor@data/...`）。
-- 数据超过 2 小时（或本地没有）会自动后台刷新；页面右上角可手动「刷新数据」。
+- 来源：ATor 的 `data` 分支 `swarm_triage.json`；同时尝试 raw.githubusercontent.com、多个 jsDelivr 节点和 GitHub 镜像，任一有效响应即可使用。
+- exe 内置完整离线基线（25,520 行）；首次启动无缓存或所有在线源都失败时，直接使用基线生成推荐。
+- 数据超过 2 小时（或本地没有）会自动后台刷新；页面右上角可手动「刷新数据」。离线时显示「离线可用」及基线时间，不会把缓存/基线当成致命错误。
 - 数据加载后立即精简字段，只保留界面与选种需要的 15 个字段。
-- 网络完全不通时：把 `swarm_triage.json` 手工放到 `<data-dir>\cache\swarm_triage.json` 即可离线使用。
+- 如手动更新数据，把 `swarm_triage.json` 放到 `<data-dir>\cache\swarm_triage.json` 即可。
+
+### PeerBanHelper（PBH）连接
+
+AnnaSeed 没有直接调用 qBittorrent，但内置了 **qBittorrent WebUI API v2 兼容服务**，因此 PBH 的「qBittorrent」适配器可以连接它。
+
+1. 打开 AnnaSeed 页面的「网络状态」卡片，确认 PBH 兼容服务已启动。
+2. PBH 中选择「qBittorrent」下载器，地址填 `http://127.0.0.1:18080`（以页面显示为准）。
+3. 默认用户名/密码都是 `annaseed`；若 PBH 运行在另一台机器，请在 AnnaSeed 中勾选「允许局域网访问」，改为强密码，并把地址中的 `127.0.0.1` 换成 AnnaSeed 机器的局域网 IP。
+4. 保存后测试连接；PBH 会同步任务并可通过 WebUI API 执行封禁。
+
+> 安全提醒：默认仅监听回环地址。开启局域网访问前务必修改默认密码，并确保防火墙只允许可信设备访问兼容端口。
 
 ### 状态文件的落点（`%LOCALAPPDATA%\AnnaSeed\`）
 
@@ -151,7 +177,7 @@ python app.py --no-browser --port 8765 --data-dir D:\AnnaSeed
 
 # 打 exe（产物：dist\AnnaSeed.exe，约 34 MB —— 含 libtorrent + pystray + Pillow）
 pip install pyinstaller
-python -m PyInstaller --noconfirm --clean --onefile --console --name AnnaSeed app.py
+python -m PyInstaller --noconfirm --clean --onefile --console --name AnnaSeed --hidden-import libtorrent --hidden-import pystray._win32 --add-data "data;data" app.py
 # 或 .\build.ps1
 ```
 
@@ -165,13 +191,17 @@ python -m PyInstaller --noconfirm --clean --onefile --console --name AnnaSeed ap
 annaseed/
 ├─ app.py          主程序：设置/状态、调度、tick 循环、开机自启、单实例、救治统计、CLI
 ├─ engine.py       libtorrent 封装：加种/状态/resume/限速/入站计数/UPnP 状态
-├─ selector.py     swarm_triage 读取与缓存 + 5 种选种方案
+├─ selector.py     swarm_triage 多镜像读取、缓存、内置基线 + 5 种选种方案
 ├─ netcheck.py     端口可达性自检（公网 IP + check-host.net 外部 TCP 探测）
+├─ qbapi.py         PeerBanHelper 用 qBittorrent WebUI API v2 兼容服务
 ├─ tray.py         系统托盘（pystray + Pillow）
 ├─ webui.py        本地 HTTP 服务 + 单页界面（HTML/CSS/JS 内嵌）
+├─ data/swarm_triage.baseline.json.gz  exe 内置的完整离线数据基线
 ├─ tests/
 │   ├─ fixtures/swarm_triage.sample.json  离线测试夹具（真实 swarm_triage 的 1/8 确定性抽样，3194 行）
 │   ├─ test_selector.py   读夹具验证 5 方案（离线，任意目录可跑）
+│   ├─ test_offline.py    断网 + 空缓存时验证内置基线和推荐（离线）
+│   ├─ test_qbapi.py      PBH/qBittorrent API 登录、同步、封禁、设置（离线）
 │   ├─ test_api.py        对运行中的控制台走一遍 同意→设置→推荐→开始→移除
 │   ├─ test_restart.py    断点恢复测试
 │   ├─ test_rescue.py     救治统计逻辑（伪造做种者变化，不联网）
@@ -192,6 +222,8 @@ annaseed/
 ```powershell
 python tests/test_selector.py                        # 离线
 python tests/test_rescue.py                          # 离线
+python -m unittest tests.test_offline tests.test_qbapi -v  # 离线基线 + PBH API
+python -m unittest discover -s tests -v               # 全部自动化测试
 python tests/test_api.py http://127.0.0.1:8765         # 先启动控制台（端口按实际）
 python tests/test_restart.py http://127.0.0.1:8765 phase1   # 再 phase2
 ```
@@ -208,10 +240,13 @@ python tests/test_restart.py http://127.0.0.1:8765 phase1   # 再 phase2
   - 退出：`/api/quit` → 托盘停止 + 引擎保存断点 + `runtime.json` 被清理；
   - `POST /api/port_test`：4.5 秒返回 `{ok:true, ip, port, reachable:0, checked:4, nodes:[…], portmap:"ok"}`（本机在 NAT 后，结果 0/4 符合预期）；
   - `test_rescue.py`：没变化不计入 → 2→3 记「脱离危险档」→ 3→6 记「已救活」→ 回落不撤销 → 本来健康的种子不参与，全部通过。
+  - `test_offline.py`：空缓存 + 强制全部网络失败时，DataStore 与应用启动均加载 25,520 行内置基线，推荐正常，刷新失败保留「离线可用」状态。
+  - `test_qbapi.py`：PBH 所需的 qBittorrent API 身份、登录/Cookie、任务/Peer 同步、封禁、偏好设置与 tracker 操作均通过。
+  - 打包后的 v0.3.0 exe：使用无效代理模拟完全断网，验证内置基线加载、推荐生成、PBH 服务启动，以及 version / buildInfo / login / torrents 接口。
 
 **未验证 / 已知限制**
 
-- 「生成推荐」用的是真实数据，但 UI 只在本地接口层验证过，没有在真实浏览器里点一遍（未做 E2E 浏览器测试）。
+- PBH 兼容层已按 qBittorrent WebUI API v2 契约做接口与打包 exe 冒烟测试，但尚未在真实 PBH 图形界面里完成端到端连接测试。
 - **端口自检的“可达”正向结果没在真实环境观测到**：本机在 NAT 后，`test_port_open.py` 开临时监听后外部节点也连不进（超时）。代码路径（0/4 不可达）已实测；check-host 返回可达时的展示逻辑仅做代码走查。
 - 入站连接计数依赖 `incoming_connection_alert`；同样还没在“公网可达”的环境下确认计数会涨。
 - 单实例互斥锁只在 Windows 生效（非 Windows 环境直接跳过）；托盘在无桌面会话（服务）环境下不会显示图标。
@@ -240,8 +275,11 @@ AnnaSeed 是专门给 Anna's Archive 做种项目（ATor）做的“推荐 → �
 **端口测试显示不可达 / 一直 0 个入站连接怎么办？**
 多半是双重 NAT 或防火墙：在路由器把 BT 监听端口（默认 6881，TCP+UDP）映射到本机，或确认 UPnP/NAT-PMP 已开启；页面「网络状态」卡片会显示 UPnP 状态和入站计数。
 
+**网络完全不通 / GitHub 和 jsDelivr 都被墙，还能用吗？**
+可以。v0.3.0 起 exe 内置完整 ATor 基线，首次启动即使空缓存也能生成推荐；联网后再自动刷新。若想完全手动更新，也可以把 `swarm_triage.json` 放到数据目录的 `cache/` 子目录再启动。
+
 **它在联网时都访问哪些地址？**
-只访问 ATor 的数据地址（raw.githubusercontent.com / cdn.jsdelivr.net）、你 BT 网络里的 tracker/peer，以及端口自检用到的 ipify / icanhazip / ifconfig.me / check-host.net。没有任何统计上报。
+只访问 ATor 数据镜像（raw.githubusercontent.com、jsDelivr 及其镜像）、你 BT 网络里的 tracker/peer，以及端口自检用到的公网 IP 服务和 check-host.net。PBH 兼容端口只监听本机（开启局域网模式除外）。没有任何统计上报。
 
 **怎么彻底卸载？**
 删除 exe 和 `%LOCALAPPDATA%\AnnaSeed`（数据、断点、缓存都在这里），如勾选过开机自启再去「任务管理器 → 启动」或注册表 `HKCU\...\Run` 删掉 `AnnaSeed` 项。
@@ -255,7 +293,7 @@ AnnaSeed 是专门给 Anna's Archive 做种项目（ATor）做的“推荐 → �
 
 - **做种 = 上传 / 传播**。Anna's Archive 的种子大多为受版权保护的书刊；在中国内地可能涉及《著作权法》信息网络传播权乃至《刑法》第 217 条，境外可能收到 ISP 警告函或面临诉讼。本工具不内置种子、不托管内容，是否参与及后果由使用者自行判断、自行承担。
 - 纯本地：无任何统计上报；只访问 ATor 的数据地址与你 BT 网络里的 peer/tracker。
-- 控制台只绑 `127.0.0.1`，没有鉴权（同机其它进程可访问它的 API）；不在多用户机器上使用。
+- 控制台只绑 `127.0.0.1`，没有鉴权（同机其它进程可访问它的 API）；不在多用户机器上使用。PBH 兼容服务默认也只绑回环地址；开启局域网模式后使用独立账号密码。
 - 没有代码签名（见上）。
 - 数据版权归 Project-ELYX/ATor 的数据来源方；本工具没有复用其前端代码（ATor 仓库当前无 LICENSE 文件），仅读取它公开发布的 `swarm_triage.json`。
 - 本仓库以 **MIT License** 开源，见 [LICENSE](LICENSE)；再分发或修改时请保留版权与许可声明。

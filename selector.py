@@ -9,16 +9,43 @@
 """
 from __future__ import annotations
 
+import gzip
 import json
 import os
+import sys
 import threading
 import time
 import urllib.request
+from concurrent.futures import ThreadPoolExecutor, as_completed
 
+# 国内网络下 raw.githubusercontent / jsdelivr 经常 403 或超时；多源并发，谁先返回有效数据用谁。
 DATA_URLS = [
     "https://raw.githubusercontent.com/Project-ELYX/ATor/data/swarm_triage.json",
     "https://cdn.jsdelivr.net/gh/Project-ELYX/ATor@data/swarm_triage.json",
+    "https://fastly.jsdelivr.net/gh/Project-ELYX/ATor@data/swarm_triage.json",
+    "https://gcore.jsdelivr.net/gh/Project-ELYX/ATor@data/swarm_triage.json",
+    "https://testingcf.jsdelivr.net/gh/Project-ELYX/ATor@data/swarm_triage.json",
+    "https://ghproxy.net/https://raw.githubusercontent.com/Project-ELYX/ATor/data/swarm_triage.json",
+    "https://ghfast.top/https://raw.githubusercontent.com/Project-ELYX/ATor/data/swarm_triage.json",
+    "https://gh-proxy.com/https://raw.githubusercontent.com/Project-ELYX/ATor/data/swarm_triage.json",
+    "https://raw.gitmirror.com/Project-ELYX/ATor/data/swarm_triage.json",
+    "https://github.moeyy.xyz/https://raw.githubusercontent.com/Project-ELYX/ATor/data/swarm_triage.json",
 ]
+
+
+def _baseline_path():
+    base = getattr(sys, "_MEIPASS", os.path.dirname(os.path.abspath(__file__)))
+    return os.path.join(base, "data", "swarm_triage.baseline.json.gz")
+
+
+def _fetch_url(url, timeout=10):
+    req = urllib.request.Request(url, headers={"User-Agent": "AnnaSeed/0.3", "Accept": "application/json"})
+    with urllib.request.urlopen(req, timeout=timeout) as resp:
+        blob = resp.read()
+    parsed = json.loads(blob.decode("utf-8"))
+    if not isinstance(parsed.get("rows"), list) or len(parsed["rows"]) < 100:
+        raise ValueError("返回内容不是 swarm_triage 数据")
+    return blob
 
 DANGER_ORDER = {"dead": 0, "critical": 1, "endangered": 2, "healthy": 3, "unknown": 4}
 S_BONUS = {"supply-limited": -2, "stable": 0, "fragment": 5, "gone": 10}  # 数据里目前没有 swarm_state，保留映射
@@ -170,8 +197,42 @@ class DataStore:
         self._lock = threading.RLock()
         self.rows = []
         self.stats = {}
-        self.meta = {"scrape_time": None, "fetched_at": None, "source": "", "count": 0, "ok": False, "error": ""}
+        self.meta = {"scrape_time": None, "fetched_at": None, "source": "", "count": 0,
+                     "ok": False, "error": "", "warning": "", "stale": True}
         self._refreshing = False
+        # 首次运行或缓存损坏时先加载内置基线，保证国内断网也能直接选种；后台再尝试在线刷新。
+        if not self.load():
+            self.load_baseline()
+
+    # ---------- 读内置基线 ----------
+    def load_baseline(self):
+        try:
+            with gzip.open(_baseline_path(), "rb") as f:
+                raw = json.loads(f.read().decode("utf-8"))
+            rows = [_slim(r) for r in raw.get("rows", [])]
+            if len(rows) < 100:
+                raise ValueError("baseline rows too few: %d" % len(rows))
+        except Exception as e:  # noqa: BLE001
+            with self._lock:
+                self.meta["error"] = "本地缓存与内置基线均不可用：%s" % e
+                self.meta["ok"] = False
+            return False
+        st = raw.get("stats", {}) or {}
+        with self._lock:
+            self.rows = rows
+            self.stats = st
+            self.meta.update({
+                "scrape_time": st.get("scrape_time"),
+                "fetched_at": "内置基线",
+                "fetched_ts": 0,
+                "count": len(rows),
+                "ok": True,
+                "source": "内置基线",
+                "stale": True,
+                "error": "",
+                "warning": "当前使用内置基线数据（%d 行）；联网恢复后会自动刷新。" % len(rows),
+            })
+        return True
 
     # ---------- 读本地缓存 ----------
     def load(self):
@@ -183,9 +244,11 @@ class DataStore:
                 raise ValueError("rows too few: %d" % len(rows))
         except Exception as e:  # noqa: BLE001
             with self._lock:
-                self.meta["error"] = "本地缓存不可用：%s" % e
-                self.meta["ok"] = False
-            return False
+                if not self.rows:
+                    self.meta.update({"error": "本地缓存不可用：%s" % e, "ok": False})
+                # A cache read failure must not erase a usable baseline/cache
+                # status established earlier in this process.
+            return bool(self.rows)
         st = raw.get("stats", {}) or {}
         mtime = os.path.getmtime(self.path)
         with self._lock:
@@ -198,6 +261,8 @@ class DataStore:
                 "count": len(rows),
                 "ok": True,
                 "error": "",
+                "warning": "",
+                "stale": False,
                 "source": "本地缓存",
             })
         return True
@@ -209,21 +274,23 @@ class DataStore:
                 return False
             self._refreshing = True
         try:
-            data, last_err = None, ""
-            for url in DATA_URLS:
-                try:
-                    req = urllib.request.Request(url, headers={"User-Agent": "AnnaSeed/0.1"})
-                    with urllib.request.urlopen(req, timeout=60) as resp:
-                        blob = resp.read()
-                    parsed = json.loads(blob.decode("utf-8"))
-                    if not isinstance(parsed.get("rows"), list) or len(parsed["rows"]) < 100:
-                        raise ValueError("返回内容不是 swarm_triage 数据")
-                    data = blob
-                    break
-                except Exception as e:  # noqa: BLE001
-                    last_err = "%s: %s" % (url, e)
+            data, errors = None, []
+            pool = ThreadPoolExecutor(max_workers=min(6, len(DATA_URLS)))
+            futs = {pool.submit(_fetch_url, url): url for url in DATA_URLS}
+            try:
+                for fut in as_completed(futs):
+                    url = futs[fut]
+                    try:
+                        data = fut.result()
+                        break
+                    except Exception as e:  # noqa: BLE001
+                        errors.append("%s: %s" % (url, e))
+            finally:
+                for fut in futs:
+                    fut.cancel()
+                pool.shutdown(wait=False, cancel_futures=True)
             if data is None:
-                raise RuntimeError(last_err or "没有可用数据源")
+                raise RuntimeError("所有数据源均不可达：" + ("; ".join(errors[-3:]) or "unknown"))
 
             os.makedirs(self.cache_dir, exist_ok=True)
             tmp = self.path + ".tmp"
@@ -234,12 +301,23 @@ class DataStore:
             if self.load():
                 with self._lock:
                     self.meta["source"] = "在线刷新"
+                    self.meta["stale"] = False
+                    self.meta["warning"] = ""
                 return True
             return False
         except Exception as e:  # noqa: BLE001
             with self._lock:
-                self.meta["error"] = "刷新失败：%s" % e
-            return False
+                if self.rows:
+                    # 有缓存/基线就继续用，不把「刷新失败」当成「程序不可用」。
+                    self.meta["ok"] = True
+                    self.meta["error"] = ""
+                    self.meta["stale"] = True
+                    self.meta["warning"] = "在线刷新暂不可用，继续使用%s（%d 行）；不影响已有任务和选种。" % (
+                        self.meta.get("source") or "现有数据", len(self.rows))
+                else:
+                    self.meta["error"] = "刷新失败：%s" % e
+                    self.meta["ok"] = False
+            return bool(self.rows)
         finally:
             with self._lock:
                 self._refreshing = False
@@ -247,4 +325,4 @@ class DataStore:
     def is_stale(self, max_age_sec=2 * 3600):
         with self._lock:
             ts = self.meta.get("fetched_ts")
-            return (not self.meta.get("ok")) or (ts is None) or (time.time() - ts > max_age_sec)
+            return (not self.meta.get("ok")) or self.meta.get("stale") or (ts is None) or (time.time() - ts > max_age_sec)

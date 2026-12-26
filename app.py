@@ -26,7 +26,7 @@ from selector import DataStore, DANGER_ZH, SCOPES, STRATEGIES, recommend
 
 _DANGER_RANK = {"dead": 0, "critical": 1, "endangered": 2, "healthy": 3}
 
-VERSION = "0.2.0"
+VERSION = "0.3.0"
 APP_NAME = "AnnaSeed"
 RUN_KEY = r"Software\Microsoft\Windows\CurrentVersion\Run"
 
@@ -79,6 +79,13 @@ DEFAULTS = {
     "metadata_timeout_min": 20,
     "skip_metadata": True,
     "max_items": 800,
+    # PeerBanHelper（PBH）通过 qBittorrent WebUI API 连接下载器；AnnaSeed 内嵌 libtorrent，
+    # 所以单独开一个兼容端口（默认仅本机；Docker 里的 PBH 要再勾选「允许局域网访问」）
+    "pbh_enabled": True,
+    "pbh_port": 18080,
+    "pbh_lan": False,
+    "pbh_user": "annaseed",
+    "pbh_pass": "annaseed",
 }
 
 
@@ -206,7 +213,9 @@ class App:
                 rec["activated_at"] = 0.0
 
         self.data = DataStore(self.cache_dir)
-        self.data.load()
+        # DataStore.__init__ already loads cache or the bundled baseline.
+        # Loading again here used to overwrite the baseline's usable status
+        # with a misleading "cache missing" error on a fresh installation.
 
         port = int(listen_port or self.settings["listen_port"])
         self.engine = TorrentEngine(
@@ -223,7 +232,12 @@ class App:
         self._last_stale_check = 0.0
         self._refresh_lock = threading.Lock()
         self._refreshing = False
+        self._refresh_thread = None
         self.tray_icon = None
+        self._pbh_server = None
+        self._pbh_running = None       # (port, bind)，用于检测配置变化
+        self._pbh_error = ""
+        self._qb_rid = 0
         self.log("AnnaSeed %s 已启动，数据目录：%s" % (VERSION, self.data_dir))
         self.on_data_loaded()
 
@@ -253,6 +267,11 @@ class App:
         s["save_path"] = os.path.abspath(sp) if sp else DEFAULTS["save_path"]
         s["skip_metadata"] = bool(s.get("skip_metadata", True))
         s["consent"] = bool(s.get("consent", False))
+        s["pbh_enabled"] = bool(s.get("pbh_enabled", DEFAULTS["pbh_enabled"]))
+        s["pbh_port"] = int(_clamp(s.get("pbh_port"), 1, 65535, DEFAULTS["pbh_port"]))
+        s["pbh_lan"] = bool(s.get("pbh_lan", False))
+        s["pbh_user"] = str(s.get("pbh_user") or DEFAULTS["pbh_user"])
+        s["pbh_pass"] = str(s.get("pbh_pass") or DEFAULTS["pbh_pass"])
         return s
 
     def update_settings(self, patch):
@@ -260,6 +279,8 @@ class App:
             p = dict(patch or {})
             autostart = p.pop("autostart", None)
             port_before = self.settings["listen_port"]
+            pbh_before = (self.settings["pbh_enabled"], self.settings["pbh_port"],
+                          self.settings["pbh_lan"], self.settings["pbh_user"], self.settings["pbh_pass"])
             merged = dict(self.settings)
             merged.update({k: v for k, v in p.items() if k in DEFAULTS})
             self._sanitize_settings(merged)
@@ -274,10 +295,98 @@ class App:
                 res["autostart"] = set_autostart(bool(autostart))
             if self.settings["listen_port"] != port_before:
                 res["note"] = "监听端口已保存，重启 AnnaSeed 后生效"
+            pbh_after = (self.settings["pbh_enabled"], self.settings["pbh_port"],
+                         self.settings["pbh_lan"], self.settings["pbh_user"], self.settings["pbh_pass"])
+            if pbh_after != pbh_before:
+                self.reconfigure_pbh()
             self.log("设置已保存（预算 %.0f GB，方案 %s，上传限速 %s KB/s）" % (
                 self.settings["budget_gb"], STRATEGIES.get(self.settings["strategy"], "").split("（")[0],
                 self.settings["upload_limit_kb"] or "不限"))
             return res
+
+    # ------------------------------------ qBittorrent 兼容接口（PeerBanHelper）
+    def qb_rid(self):
+        self._qb_rid += 1
+        return self._qb_rid
+
+    def pbh_status(self):
+        with self.lock:
+            return {
+                "enabled": bool(self.settings["pbh_enabled"]),
+                "running": self._pbh_server is not None,
+                "port": int(self.settings["pbh_port"]),
+                "lan": bool(self.settings["pbh_lan"]),
+                "url": "http://%s:%d" % (
+                    "<此机 IP>" if self.settings["pbh_lan"] else "127.0.0.1",
+                    self.settings["pbh_port"]),
+                "error": self._pbh_error,
+                "user": self.settings["pbh_user"],
+            }
+
+    def reconfigure_pbh(self):
+        """按设置启动/停止 qBittorrent 兼容 API 服务（给 PBH 连）。"""
+        import qbapi
+        with self.lock:
+            enabled = bool(self.settings["pbh_enabled"])
+            port = int(self.settings["pbh_port"])
+            lan = bool(self.settings["pbh_lan"])
+        endpoint = (port, "0.0.0.0" if lan else "127.0.0.1")
+        if self._pbh_running == endpoint and self._pbh_server is not None:
+            return
+        old, self._pbh_server = self._pbh_server, None
+        self._pbh_running = None
+        if old is not None:
+            try:
+                old.shutdown()
+                old.server_close()
+            except Exception:  # noqa: BLE001
+                pass
+        if not enabled:
+            self._pbh_error = ""
+            return
+        try:
+            self._pbh_server = qbapi.start_server(self, port, endpoint[1])
+            self._pbh_running = endpoint
+            self._pbh_error = ""
+            self.log("PBH 兼容接口：已监听 http://%s:%d（在 PeerBanHelper 里添加 qBittorrent，账号 %s / %s）" % (
+                endpoint[1], port, self.settings["pbh_user"], self.settings["pbh_pass"]))
+        except Exception as e:  # noqa: BLE001
+            self._pbh_server = None
+            self._pbh_error = str(e)
+            self.log("PBH 兼容接口启动失败：" + self._pbh_error)
+
+    def apply_qb_preferences(self, prefs):
+        """PBH 的 /app/setPreferences：应用封禁表、全局限速、监听端口。"""
+        with self.lock:
+            changed = False
+            if isinstance(prefs.get("banned_IPs"), str):
+                banned = [x.strip() for x in prefs["banned_IPs"].splitlines() if x.strip()]
+                self.engine.set_ip_bans(banned)
+            for src, dst in (("up_limit", "upload_limit_kb"), ("dl_limit", "download_limit_kb")):
+                if src in prefs:
+                    try:
+                        kb = max(0, int(int(prefs[src]) // 1024))
+                    except Exception:  # noqa: BLE001
+                        kb = 0
+                    if int(self.settings[dst]) != kb:
+                        self.settings[dst] = kb
+                        changed = True
+            if "listen_port" in prefs:
+                try:
+                    p = int(prefs["listen_port"])
+                except Exception:  # noqa: BLE001
+                    p = 0
+                if 0 < p < 65536 and int(self.settings["listen_port"]) != p:
+                    if self.engine.set_listen_port(p):
+                        self.settings["listen_port"] = p
+                        changed = True
+            if changed:
+                _write_json(os.path.join(self.data_dir, "settings.json"), self.settings)
+                self.engine.apply_limits(self.settings)
+                self.log("PBH 兼容接口：已应用封禁表/全局限速/监听端口")
+
+    def qb_ban_peers(self, ips):
+        return self.engine.add_ip_bans(ips)
 
     # ---------------------------------------------------------------- budget
     def used_gb(self):
@@ -586,7 +695,9 @@ class App:
                 with self._refresh_lock:
                     self._refreshing = False
 
-        threading.Thread(target=work, daemon=True, name="annaseed-refresh").start()
+        t = threading.Thread(target=work, name="annaseed-refresh")
+        self._refresh_thread = t
+        t.start()
         return True
 
     # --------------------------------------------------------------- snapshot
@@ -663,6 +774,8 @@ class App:
                     "count": meta.get("count", 0),
                     "source": meta.get("source", ""),
                     "error": meta.get("error", ""),
+                    "warning": meta.get("warning", ""),
+                    "stale": bool(meta.get("stale")),
                     "ok": bool(meta.get("ok")),
                     "stats": self.data.stats,
                 },
@@ -693,12 +806,25 @@ class App:
                     "listen_ok": bool(self.engine.listen_ok),
                     "listen_msg": self.engine.listen_msg,
                 },
+                "pbh": self.pbh_status(),
                 "logs": list(self.logs)[-60:],
             }
 
     # -------------------------------------------------------------- shutdown
     def shutdown(self):
         self.log("正在退出：保存断点并停止引擎 …")
+        t = self._refresh_thread
+        if t is not None and t.is_alive():
+            self.log("等待后台数据刷新结束 …")
+            t.join(timeout=15)
+        old, self._pbh_server = self._pbh_server, None
+        self._pbh_running = None
+        if old is not None:
+            try:
+                old.shutdown()
+                old.server_close()
+            except Exception:  # noqa: BLE001
+                pass
         try:
             self.engine.shutdown()
         except Exception as e:  # noqa: BLE001
@@ -754,6 +880,7 @@ def main(argv=None):
     url = "http://127.0.0.1:%d/" % port
     write_runtime(data_dir, url, port)
     app.log("控制台地址：%s" % url)
+    app.reconfigure_pbh()
     try:
         tray_mod.start_tray(app, url)
     except Exception as e:  # noqa: BLE001

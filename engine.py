@@ -46,6 +46,8 @@ class TorrentEngine:
         self.portmap_msg = ""
         self.listen_ok = True
         self.listen_msg = ""
+        # qBittorrent 兼容接口（PBH）用的 IP 封禁表（覆盖式，来自 ip_filter）
+        self.ip_bans = []
 
         mask = (int(lt.alert.category_t.error_notification)
                 | int(lt.alert.category_t.status_notification)
@@ -259,3 +261,174 @@ class TorrentEngine:
             return self._session.listen_port()
         except Exception:  # noqa: BLE001
             return self.port
+
+    # ---------------------------------------------- qB 兼容接口（PeerBanHelper）
+    def handle(self, btih):
+        with self._lock:
+            return self._handles.get(str(btih or "").lower())
+
+    def _extra_inner(self, h):
+        out = {"piece_length": 0, "pieces_have": 0, "num_pieces": 0, "is_private": False,
+               "total_download": 0, "total_upload": 0}
+        try:
+            st = h.status()
+        except Exception:  # noqa: BLE001
+            return out
+        try:
+            tf = st.torrent_file
+            if tf is not None:
+                out["piece_length"] = int(tf.piece_length() or 0)
+                out["is_private"] = bool(tf.priv())
+        except Exception:  # noqa: BLE001
+            pass
+        try:
+            pieces = st.pieces or []
+            out["pieces_have"] = sum(1 for x in pieces if x)
+            out["num_pieces"] = len(pieces)
+        except Exception:  # noqa: BLE001
+            pass
+        out["total_download"] = int(getattr(st, "total_download", 0) or 0)
+        out["total_upload"] = int(getattr(st, "total_upload", 0) or 0)
+        return out
+
+    def torrent_extra(self, btih):
+        """qBittorrent API 需要但 poll() 没带的字段（piece / private / 累计流量）。"""
+        h = self.handle(btih)
+        if h is None:
+            return {"piece_length": 0, "pieces_have": 0, "num_pieces": 0, "is_private": False,
+                    "total_download": 0, "total_upload": 0}
+        return self._extra_inner(h)
+
+    def peers(self, btih):
+        """当前 peer 列表（给 /sync/torrentPeers 用）。"""
+        h = self.handle(btih)
+        if h is None:
+            return []
+        try:
+            infos = h.get_peer_info()
+        except Exception:  # noqa: BLE001
+            return []
+        out = []
+        for p in infos:
+            try:
+                out.append({
+                    "ip": str(p.ip),
+                    "port": int(getattr(p, "port", 0) or 0),
+                    "client": str(getattr(p, "client", "") or ""),
+                    "flags": int(getattr(p, "flags", 0) or 0),
+                    "outgoing": bool(getattr(p, "outgoing_connection", False)),
+                    "dl_speed": int(getattr(p, "down_speed", 0) or 0),
+                    "up_speed": int(getattr(p, "up_speed", 0) or 0),
+                    "downloaded": int(getattr(p, "total_download", 0) or 0),
+                    "uploaded": int(getattr(p, "total_upload", 0) or 0),
+                    "progress": float(getattr(p, "progress", 0.0) or 0.0),
+                })
+            except Exception:  # noqa: BLE001
+                continue
+        return out
+
+    def torrent_trackers(self, btih):
+        h = self.handle(btih)
+        if h is None:
+            return []
+        try:
+            return [{"url": str(t.url), "tier": int(getattr(t, "tier", 0) or 0)}
+                    for t in h.trackers()]
+        except Exception:  # noqa: BLE001
+            return []
+
+    def add_tracker(self, btih, url):
+        h = self.handle(btih)
+        if h is None or not url:
+            return False
+        try:
+            h.add_tracker(url)
+            return True
+        except Exception as e:  # noqa: BLE001
+            self.log("add_tracker 失败：%s" % e)
+            return False
+
+    def remove_tracker(self, btih, url):
+        h = self.handle(btih)
+        if h is None or not url:
+            return False
+        try:
+            keep = [t for t in h.trackers() if str(t.url) != url]
+            h.replace_trackers(keep)
+            return True
+        except Exception as e:  # noqa: BLE001
+            self.log("remove_tracker 失败：%s" % e)
+            return False
+
+    def alltime_download(self):
+        try:
+            return int(self._session.status().total_download or 0)
+        except Exception:  # noqa: BLE001
+            return 0
+
+    def alltime_upload(self):
+        try:
+            return int(self._session.status().total_upload or 0)
+        except Exception:  # noqa: BLE001
+            return 0
+
+    def _apply_ip_filter(self):
+        ipf = lt.ip_filter()
+        n = 0
+        for entry in self.ip_bans:
+            try:
+                if "/" in entry:
+                    import ipaddress
+                    net = ipaddress.ip_network(entry, strict=False)
+                    ipf.add_rule(str(net.network_address), str(net.broadcast_address), 1)
+                elif "-" in entry:
+                    a, b = [x.strip() for x in entry.split("-", 1)]
+                    ipf.add_rule(a, b, 1)
+                else:
+                    ipf.add_rule(entry, entry, 1)
+                n += 1
+            except Exception as e:  # noqa: BLE001
+                self.log("IP 封禁格式不支持：%s（%s）" % (entry, e))
+        try:
+            self._session.set_ip_filter(ipf)
+        except Exception as e:  # noqa: BLE001
+            self.log("set_ip_filter 失败：%s" % e)
+        return n
+
+    def set_ip_bans(self, entries):
+        """覆盖式设置 IP 封禁（PBH 的 banned_IPs）。返回生效条数。"""
+        clean = []
+        seen = set()
+        for e in entries or []:
+            e = str(e or "").strip()
+            if e and e not in seen:
+                seen.add(e)
+                clean.append(e)
+        self.ip_bans = clean
+        return self._apply_ip_filter()
+
+    def add_ip_bans(self, entries):
+        """增量追加 IP 封禁（PBH 的 banPeers）。返回新增条数。"""
+        have = set(self.ip_bans)
+        added = []
+        for e in entries or []:
+            e = str(e or "").strip()
+            if e and e not in have:
+                have.add(e)
+                added.append(e)
+        if added:
+            self.ip_bans = self.ip_bans + added
+            self._apply_ip_filter()
+        return len(added)
+
+    def set_listen_port(self, port):
+        try:
+            port = int(port)
+            if not (0 < port < 65536):
+                return False
+            self._session.listen_on(port, port)
+            self.port = port
+            return True
+        except Exception as e:  # noqa: BLE001
+            self.log("切换监听端口失败：%s" % e)
+            return False

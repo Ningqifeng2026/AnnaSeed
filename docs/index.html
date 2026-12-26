@@ -4,12 +4,12 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>AnnaSeed — Anna's Archive 半自动做种壳（本地 · 单文件 exe · MIT）</title>
-<meta name="description" content="AnnaSeed：给 Anna's Archive / ATor 做种项目用的纯本地半自动做种壳。拉取 swarm_triage 数据 → 推荐 1–5 个做种者的濒危种子 → 你确认 → libtorrent 下载并长期做种。Windows 单文件 exe，自选预算/方案/限速/目录，MIT 开源。">
-<meta name="keywords" content="AnnaSeed, Anna's Archive, 安娜的档案, 做种, 保种, seeding, ATor, swarm_triage, libtorrent, BitTorrent, 磁力, magnet">
+<meta name="description" content="AnnaSeed：给 Anna's Archive / ATor 做种项目用的纯本地半自动做种壳。内置离线数据基线，按预算推荐濒危种子，libtorrent 下载并长期做种，支持 PeerBanHelper。Windows 单文件 exe，MIT 开源。">
+<meta name="keywords" content="AnnaSeed, Anna's Archive, 安娜的档案, 做种, 保种, seeding, ATor, swarm_triage, libtorrent, BitTorrent, 磁力, magnet, PeerBanHelper, PBH, 离线, offline">
 <link rel="canonical" href="https://ningqifeng2026.github.io/AnnaSeed/">
 <meta property="og:type" content="website">
 <meta property="og:title" content="AnnaSeed — Anna's Archive 半自动做种壳">
-<meta property="og:description" content="纯本地 · 单文件 exe · 推荐 → 确认 → 下载 → 长期做种。给 Anna's Archive 做种项目用的半自动 BT 做种工具。">
+<meta property="og:description" content="纯本地 · 单文件 exe · 内置离线数据基线 · 推荐 → 确认 → 下载 → 长期做种 · 支持 PeerBanHelper · MIT">
 <meta property="og:url" content="https://ningqifeng2026.github.io/AnnaSeed/">
 <meta property="og:image" content="https://ningqifeng2026.github.io/AnnaSeed/social-preview.png">
 <meta name="twitter:card" content="summary_large_image">
@@ -70,7 +70,7 @@
     <strong>你勾选确认</strong> → 内置 libtorrent 引擎下载 → 完成后<strong>长期做种</strong>（不设比率上限）。
   </p>
   <div class="btns">
-    <a class="btn" href="https://github.com/Ningqifeng2026/AnnaSeed/releases/latest">下载 AnnaSeed.exe（Windows x64 · 34 MB）</a>
+    <a class="btn" href="https://github.com/Ningqifeng2026/AnnaSeed/releases/latest">下载 AnnaSeed.exe（Windows x64 · v0.3.0）</a>
     <a class="btn ghost" href="https://github.com/Ningqifeng2026/AnnaSeed">GitHub 源码</a>
     <a class="btn ghost" href="https://github.com/Ningqifeng2026/AnnaSeed/releases">更新日志 / 历史版本</a>
   </div>
@@ -81,12 +81,14 @@
 <section>
   <h2>它能做什么</h2>
   <div class="grid">
+    <div class="card"><h3>🌐 离线也能用</h3><p>exe 内置完整 ATor 基线；空缓存或 GitHub / jsDelivr 被墙时仍可生成推荐。在线刷新同时尝试 10 个镜像。</p></div>
     <div class="card"><h3>🎯 选种：5 种方案 × 2 种范围</h3><p>混合推荐 / 最危险优先 / 按 Anna 评分 / 小的优先 / 大的优先；范围可选「只选濒危（1–2 个做种者）」或「濒危 + 勉强（1–5 个）」。死种（0 做种者）永远排除。</p></div>
     <div class="card"><h3>💾 空间预算你自己定</h3><p>给出预算（GB），工具按方案贪心挑满；每个任务记录保存位置，随时暂停/移除/重试。</p></div>
     <div class="card"><h3>⚡ 内置 BT 引擎（libtorrent）</h3><p>不依赖 qBittorrent 或任何外部下载器：磁力解析 → 元数据 → 下载 → 长期做种一步到位；上传/下载限速、并发下载数、监听端口都能改。</p></div>
     <div class="card"><h3>🔁 断点续传</h3><p>每 60 秒 + 退出时保存 resume 数据，重启后接着做种不用重新校验。</p></div>
     <div class="card"><h3>📡 网络诊断</h3><p>UPnP/NAT-PMP 状态、入站连接计数（累计 + 最近 10 分钟）、一键端口可达性测试（check-host 外部回连）。</p></div>
     <div class="card"><h3>🏥 救治统计</h3><p>记录加入时做种者数；数据刷新后自动统计「脱离危险档」「已救活」——纯本机统计，无上报。</p></div>
+    <div class="card"><h3>🛡️ PeerBanHelper 就绪</h3><p>内置 qBittorrent WebUI API v2 兼容服务，PBH 可同步任务、封禁 IP、增删 tracker 和设置限速。</p></div>
     <div class="card"><h3>🖥️ 托盘 + 单实例</h3><p>关掉浏览器后驻留系统托盘继续做种；再次双击 exe 直接打开已在运行的控制台，不会重复启动。</p></div>
     <div class="card"><h3>🔒 纯本地，无遥测</h3><p>控制台只监听 127.0.0.1；只访问 ATor 数据地址、BT 网络与端口自检用的公开服务；不收集、不上报任何信息。</p></div>
   </div>
@@ -111,14 +113,16 @@
   <details><summary>AnnaSeed 和 qBittorrent 有什么区别？</summary><p>AnnaSeed 是专门给做种项目用的“推荐 → 确认 → 下载 → 长期做种”专用外壳：按 ATor 数据挑出只剩 1–5 个做种者的濒危种子并排好序，你只需勾选确认；libtorrent 内核已内嵌，<strong>不需要再装 qBittorrent</strong>。</p></details>
   <details><summary>为什么推荐列表里没有死种？</summary><p>死种（0 个做种者）没有可用数据源，加磁力也下不动，只能等原持有者上线；所以工具永远排除死种，只推“还有救”的资源。</p></details>
   <details><summary>要做种多久？有比率上限吗？</summary><p>没有 ratio / 时间上限，下载完就一直做种。浏览器关掉后程序驻留托盘继续跑；退出时保存断点，下次启动自动续上。</p></details>
-  <details><summary>端口测试不通 / 入站连接一直是 0？</summary><p>多半是双重 NAT 或防火墙：在路由器把 BT 监听端口（默认 6881，TCP+UDP）映射到本机，或确认 UPnP/NAT-PMP 已开启。</p></details>
+  <details><summary>GitHub / jsDelivr 被墙还能用吗？</summary><p>可以。v0.3.0 起 exe 内置完整 ATor 离线基线；空缓存或所有在线镜像失败时会自动使用它，并显示「离线可用」和基线时间。联网后仍会自动刷新。</p></details>
+  <details><summary>如何连接 PeerBanHelper？</summary><p>在 AnnaSeed 的「网络状态」确认 PBH 兼容服务已启动，然后在 PBH 选择 qBittorrent 适配器，地址通常为 <code>http://127.0.0.1:18080</code>，默认账号密码均为 <code>annaseed</code>。跨机器使用时，先开启局域网访问并修改默认密码。</p></details>
+  <details><summary>端口测试失败是不是就不能做种？</summary><p>不一定。check-host.net 在某些网络不可达；只要 UPnP 已映射、监听端口有入站连接，下载和做种通常不受影响。测试失败本身不会停止任务。</p></details>
   <details><summary>和 Anna's Archive 官方、ATor 是什么关系？</summary><p>非官方第三方社区工具，只读取 ATor 公开发布的 <code>swarm_triage.json</code>；不内置任何种子，不托管任何内容。</p></details>
   <details><summary>怎么卸载？</summary><p>删除 exe 和 <code>%LOCALAPPDATA%\AnnaSeed</code>；如勾选过开机自启，到「任务管理器 → 启动」关闭或删除注册表 <code>HKCU\...\Run</code> 下的 <code>AnnaSeed</code> 项。</p></details>
 </section>
 
 <section>
   <h2>English</h2>
-  <p class="en"><strong>AnnaSeed</strong> is a local, single-exe, semi-automatic seeding shell for the Anna's Archive preservation effort, driven by Project-ELYX/ATor's <code>swarm_triage.json</code>. It recommends endangered torrents with 1–5 seeders, lets you confirm, downloads with an embedded libtorrent engine and seeds indefinitely. No telemetry; localhost-only console; Windows x64; MIT licensed.</p>
+  <p class="en"><strong>AnnaSeed</strong> is a local, single-exe, semi-automatic seeding shell for the Anna's Archive preservation effort, driven by Project-ELYX/ATor's <code>swarm_triage.json</code>. It recommends endangered torrents with 1–5 seeders, lets you confirm, downloads with an embedded libtorrent engine and seeds indefinitely. A complete ATor baseline is bundled for first-run/offline use, with 10 online mirrors tried concurrently. An optional qBittorrent WebUI API v2 endpoint enables PeerBanHelper integration. No telemetry; localhost-only by default; Windows x64; MIT licensed.</p>
   <p class="en"><a href="https://github.com/Ningqifeng2026/AnnaSeed/releases/latest">Download</a> · <a href="https://github.com/Ningqifeng2026/AnnaSeed#english">README (English section)</a></p>
 </section>
 
@@ -131,7 +135,7 @@
 </section>
 
 <footer>
-  <div>AnnaSeed · MIT License · <a href="https://github.com/Ningqifeng2026/AnnaSeed">github.com/Ningqifeng2026/AnnaSeed</a> · 数据来源 <a href="https://github.com/Project-ELYX/ATor">Project-ELYX/ATor</a></div>
+  <div>AnnaSeed · Windows 10/11 x64 · Python 3.12 + libtorrent 2.1.3 · v0.3.0 · MIT License · <a href="https://github.com/Ningqifeng2026/AnnaSeed">github.com/Ningqifeng2026/AnnaSeed</a> · 数据来源 <a href="https://github.com/Project-ELYX/ATor">Project-ELYX/ATor</a></div>
 </footer>
 
 </div>
@@ -142,12 +146,12 @@
   "name":"AnnaSeed",
   "operatingSystem":"Windows 10/11 (x64)",
   "applicationCategory":"UtilitiesApplication",
-  "softwareVersion":"0.2.0",
+  "softwareVersion":"0.3.0",
   "license":"https://opensource.org/licenses/MIT",
   "offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},
   "downloadUrl":"https://github.com/Ningqifeng2026/AnnaSeed/releases",
   "codeRepository":"https://github.com/Ningqifeng2026/AnnaSeed",
-  "description":"纯本地半自动做种壳：拉取 ATor 的 swarm_triage 数据，推荐 1–5 个做种者的濒危种子，用户确认后由 libtorrent 下载并长期做种。"
+  "description":"纯本地半自动做种壳：内置 ATor 离线基线，按预算推荐 1–5 个做种者的濒危种子，用户确认后由 libtorrent 下载并长期做种；支持 PeerBanHelper。"
 }
 </script>
 </body>
