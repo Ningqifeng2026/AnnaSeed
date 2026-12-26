@@ -5,6 +5,7 @@
 - 数据源优先加入中文镜像站 `saveanna.org/data/swarm_triage.json`（完整 ATor JSON 直连地址）。
 - 在线镜像总数从 10 个增至 11 个；不可达时仍自动回退到其余镜像和内置离线基线。
 - 已实测该端点返回 25,386 行完整 JSON，字段与 ATor 一致，可通过 AnnaSeed 数据加载与选种流程。
+- `saveanna.org` 为第三方中文镜像站，非 ATor 官方站点；AnnaSeed 仅校验 JSON 结构和行数，不提供密码学验真。
 - exe 体积 37.3 MB（含完整离线基线）。
 
 ## v0.3.0 — 2026-12-26

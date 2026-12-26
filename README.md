@@ -40,6 +40,7 @@ It recommends **endangered torrents (1–5 seeders)**, lets you confirm, downloa
 ## v0.3.1
 
 - 数据源优先加入中文镜像站 [`saveanna.org/data/swarm_triage.json`](https://saveanna.org/data/swarm_triage.json)，提供完整 ATor JSON 直连地址；不可达时仍自动回退到其余 10 个镜像和内置基线。
+- `saveanna.org` 是第三方中文镜像站，不是 ATor 官方站点；AnnaSeed 会校验 JSON 结构和行数，但不提供密码学验真。
 - 当前在线镜像总数 11 个。
 
 ## v0.3.0 新增
@@ -144,6 +145,7 @@ engine.py：libtorrent session（DHT / LSD / UPnP / NAT-PMP / 上传下载限速
 ### 数据
 
 - 来源：ATor 的 `data` 分支 `swarm_triage.json`；优先尝试中文镜像站 `saveanna.org`，同时尝试 raw.githubusercontent.com、多个 jsDelivr 节点和 GitHub 镜像，任一有效响应即可使用。
+- `saveanna.org` 直接托管完整 ATor JSON，实测字段兼容、约 25,386–25,520 行；它是第三方中文镜像站，不是 ATor 官方站点，且未提供数据签名或许可证。AnnaSeed 只校验 JSON 结构和行数，无法做密码学验真。该站使用 Cloudflare 分发，不同网络速度差异较大，失败会自动回退。
 - exe 内置完整离线基线（25,520 行）；首次启动无缓存或所有在线源都失败时，直接使用基线生成推荐。
 - 数据超过 2 小时（或本地没有）会自动后台刷新；页面右上角可手动「刷新数据」。离线时显示「离线可用」及基线时间，不会把缓存/基线当成致命错误。
 - 数据加载后立即精简字段，只保留界面与选种需要的 15 个字段。
