@@ -1,0 +1,787 @@
+"""app.py — AnnaSeed：安娜档案半自动做种壳（纯本地）。
+
+用法：
+    python app.py            # 启动并打开控制台页面
+    python app.py --no-browser
+    python app.py --port 8765
+    python app.py --data-dir D:\\AnnaSeed
+"""
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import os
+import sys
+import threading
+import time
+import webbrowser
+from collections import deque
+from pathlib import Path
+
+import netcheck
+import tray as tray_mod
+from engine import TorrentEngine, STATE_ZH
+from selector import DataStore, DANGER_ZH, SCOPES, STRATEGIES, recommend
+
+_DANGER_RANK = {"dead": 0, "critical": 1, "endangered": 2, "healthy": 3}
+
+VERSION = "0.2.0"
+APP_NAME = "AnnaSeed"
+RUN_KEY = r"Software\Microsoft\Windows\CurrentVersion\Run"
+
+DL_STATES = ("downloading_metadata", "checking_files", "checking_resume_data",
+             "queued_for_checking", "allocating", "downloading", "finished")
+
+
+def default_data_dir():
+    base = os.environ.get("LOCALAPPDATA") or str(Path.home())
+    return os.path.join(base, APP_NAME)
+
+
+def _atomic_write(path, data: bytes):
+    tmp = path + ".tmp"
+    with open(tmp, "wb") as f:
+        f.write(data)
+    os.replace(tmp, path)
+
+
+def _write_json(path, obj):
+    _atomic_write(path, json.dumps(obj, ensure_ascii=False, indent=1).encode("utf-8"))
+
+
+def _read_json(path, default):
+    try:
+        with open(path, "rb") as f:
+            return json.loads(f.read().decode("utf-8"))
+    except Exception:  # noqa: BLE001
+        return default
+
+
+def _clamp(v, lo, hi, default):
+    try:
+        v = float(v)
+    except (TypeError, ValueError):
+        return default
+    return max(lo, min(hi, v))
+
+
+DEFAULTS = {
+    "consent": False,
+    "save_path": os.path.join(str(Path.home()), "Downloads", "AnnaSeed"),
+    "budget_gb": 50.0,
+    "strategy": "mixed-rescue",
+    "scope": "critical",
+    "upload_limit_kb": 1024,   # 0 = 不限
+    "download_limit_kb": 0,    # 0 = 不限
+    "max_downloads": 2,
+    "listen_port": 6881,
+    "metadata_timeout_min": 20,
+    "skip_metadata": True,
+    "max_items": 800,
+}
+
+
+# ------------------------------------------------------------------ single instance
+_mutex_handle = None
+
+
+def _mutex_name(data_dir):
+    h = hashlib.md5(os.path.abspath(data_dir).lower().encode("utf-8")).hexdigest()[:12]
+    return "Local\\AnnaSeed-%s" % h
+
+
+def acquire_single_instance(data_dir):
+    """拿命名互斥锁。返回 True = 本进程是唯一实例；False = 已经有一个实例在跑。"""
+    global _mutex_handle
+    if os.name != "nt":
+        return True
+    try:
+        import ctypes
+        k32 = ctypes.WinDLL("kernel32", use_last_error=True)
+        k32.CreateMutexW.restype = ctypes.c_void_p
+        k32.CreateMutexW.argtypes = [ctypes.c_void_p, ctypes.c_bool, ctypes.c_wchar_p]
+        h = k32.CreateMutexW(None, False, _mutex_name(data_dir))
+        if not h:
+            return True
+        if ctypes.get_last_error() == 183:  # ERROR_ALREADY_EXISTS
+            return False
+        _mutex_handle = h
+        return True
+    except Exception:  # noqa: BLE001
+        return True
+
+
+def runtime_path(data_dir):
+    return os.path.join(data_dir, "runtime.json")
+
+
+def write_runtime(data_dir, url, port):
+    try:
+        _write_json(runtime_path(data_dir), {"url": url, "port": port, "pid": os.getpid(), "started": time.time()})
+    except OSError:
+        pass
+
+
+def read_runtime(data_dir):
+    d = _read_json(runtime_path(data_dir), None)
+    if isinstance(d, dict) and d.get("url"):
+        return d
+    return None
+
+
+def clear_runtime(data_dir):
+    try:
+        os.remove(runtime_path(data_dir))
+    except OSError:
+        pass
+
+
+# --------------------------------------------------------------------- autostart
+def autostart_command():
+    if getattr(sys, "frozen", False):
+        return '"%s" --autostart' % sys.executable
+    return '"%s" "%s" --autostart' % (sys.executable, os.path.abspath(sys.argv[0]))
+
+
+def autostart_enabled():
+    if os.name != "nt":
+        return False
+    try:
+        import winreg
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, RUN_KEY, 0, winreg.KEY_READ) as k:
+            v, _ = winreg.QueryValueEx(k, APP_NAME)
+            return bool(v)
+    except OSError:
+        return False
+
+
+def set_autostart(enable):
+    if os.name != "nt":
+        return False
+    try:
+        import winreg
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, RUN_KEY, 0, winreg.KEY_SET_VALUE) as k:
+            if enable:
+                winreg.SetValueEx(k, APP_NAME, 0, winreg.REG_SZ, autostart_command())
+            else:
+                try:
+                    winreg.DeleteValue(k, APP_NAME)
+                except FileNotFoundError:
+                    pass
+        return True
+    except OSError:
+        return False
+
+
+# ------------------------------------------------------------------------- App
+class App:
+    def __init__(self, data_dir=None, listen_port=None):
+        self.data_dir = os.path.abspath(data_dir or default_data_dir())
+        self.cache_dir = os.path.join(self.data_dir, "cache")
+        self.resume_dir = os.path.join(self.data_dir, "resume")
+        for d in (self.data_dir, self.cache_dir, self.resume_dir):
+            os.makedirs(d, exist_ok=True)
+        self.settings_path = os.path.join(self.data_dir, "settings.json")
+        self.state_path = os.path.join(self.data_dir, "state.json")
+
+        self.lock = threading.RLock()
+        self.logs = deque(maxlen=200)
+        self.stop_event = threading.Event()
+
+        self.settings = dict(DEFAULTS)
+        loaded = _read_json(self.settings_path, {})
+        if isinstance(loaded, dict):
+            self.settings.update({k: v for k, v in loaded.items() if k in DEFAULTS})
+        self._sanitize_settings(self.settings)
+
+        self.state = {"torrents": {}}
+        st = _read_json(self.state_path, {})
+        if isinstance(st, dict) and isinstance(st.get("torrents"), dict):
+            self.state["torrents"] = st["torrents"]
+        # 上次处于 active 的，全部回到 pending，由调度器按并发数重新拉起
+        for rec in self.state["torrents"].values():
+            if rec.get("phase") == "active":
+                rec["phase"] = "pending"
+                rec["activated_at"] = 0.0
+
+        self.data = DataStore(self.cache_dir)
+        self.data.load()
+
+        port = int(listen_port or self.settings["listen_port"])
+        self.engine = TorrentEngine(
+            port=port,
+            upload_bps=int(self.settings["upload_limit_kb"]) * 1024,
+            download_bps=int(self.settings["download_limit_kb"]) * 1024,
+            log=self.log,
+        )
+        self.engine.resume_cb = self._on_resume
+
+        self._last_status = {}
+        self._last_state_save = 0.0
+        self._last_resume_req = 0.0
+        self._last_stale_check = 0.0
+        self._refresh_lock = threading.Lock()
+        self._refreshing = False
+        self.tray_icon = None
+        self.log("AnnaSeed %s 已启动，数据目录：%s" % (VERSION, self.data_dir))
+        self.on_data_loaded()
+
+    # ------------------------------------------------------------------ log
+    def log(self, msg):
+        line = "[%s] %s" % (time.strftime("%H:%M:%S"), msg)
+        self.logs.append(line)
+        try:
+            print(line, flush=True)
+        except Exception:  # noqa: BLE001
+            pass
+
+    # ------------------------------------------------------------- settings
+    def _sanitize_settings(self, s):
+        s["budget_gb"] = _clamp(s.get("budget_gb"), 1, 100000, DEFAULTS["budget_gb"])
+        s["upload_limit_kb"] = int(_clamp(s.get("upload_limit_kb"), 0, 10000000, DEFAULTS["upload_limit_kb"]))
+        s["download_limit_kb"] = int(_clamp(s.get("download_limit_kb"), 0, 10000000, DEFAULTS["download_limit_kb"]))
+        s["max_downloads"] = int(_clamp(s.get("max_downloads"), 1, 50, DEFAULTS["max_downloads"]))
+        s["metadata_timeout_min"] = int(_clamp(s.get("metadata_timeout_min"), 1, 1440, DEFAULTS["metadata_timeout_min"]))
+        s["listen_port"] = int(_clamp(s.get("listen_port"), 1, 65535, DEFAULTS["listen_port"]))
+        s["max_items"] = int(_clamp(s.get("max_items"), 1, 2000, DEFAULTS["max_items"]))
+        if s.get("strategy") not in STRATEGIES:
+            s["strategy"] = DEFAULTS["strategy"]
+        if s.get("scope") not in SCOPES:
+            s["scope"] = DEFAULTS["scope"]
+        sp = str(s.get("save_path") or "").strip()
+        s["save_path"] = os.path.abspath(sp) if sp else DEFAULTS["save_path"]
+        s["skip_metadata"] = bool(s.get("skip_metadata", True))
+        s["consent"] = bool(s.get("consent", False))
+        return s
+
+    def update_settings(self, patch):
+        with self.lock:
+            p = dict(patch or {})
+            autostart = p.pop("autostart", None)
+            port_before = self.settings["listen_port"]
+            merged = dict(self.settings)
+            merged.update({k: v for k, v in p.items() if k in DEFAULTS})
+            self._sanitize_settings(merged)
+            self.settings = merged
+            _write_json(self.settings_path, self.settings)
+            self.engine.apply_limits(
+                int(self.settings["upload_limit_kb"]) * 1024,
+                int(self.settings["download_limit_kb"]) * 1024,
+            )
+            res = {"ok": True}
+            if autostart is not None:
+                res["autostart"] = set_autostart(bool(autostart))
+            if self.settings["listen_port"] != port_before:
+                res["note"] = "监听端口已保存，重启 AnnaSeed 后生效"
+            self.log("设置已保存（预算 %.0f GB，方案 %s，上传限速 %s KB/s）" % (
+                self.settings["budget_gb"], STRATEGIES.get(self.settings["strategy"], "").split("（")[0],
+                self.settings["upload_limit_kb"] or "不限"))
+            return res
+
+    # ---------------------------------------------------------------- budget
+    def used_gb(self):
+        total = 0.0
+        for rec in self.state["torrents"].values():
+            if rec.get("phase") in ("active", "pending"):
+                total += float(rec.get("size") or 0)
+        return total
+
+    def remaining_gb(self):
+        return max(0.0, float(self.settings["budget_gb"]) - self.used_gb())
+
+    # ------------------------------------------------------------ recommend
+    def _row_by_btih(self, btih):
+        for r in self.data.rows:
+            if r["btih"] == btih:
+                return r
+        return None
+
+    def recommend_payload(self):
+        with self.lock:
+            if not self.data.meta.get("ok") or not self.data.rows:
+                return {"ok": False, "error": "还没有可用的 swarm_triage 数据，请点“刷新数据”或检查网络"}
+            rem = self.remaining_gb()
+            if rem <= 0.05:
+                return {"ok": False, "error": "空间预算已用完（预算 %.0f GB，已分配 %.1f GB）。可以在设置里调大预算，或先移除一些任务。" % (
+                    self.settings["budget_gb"], self.used_gb())}
+            exclude = set(self.state["torrents"].keys())
+            picked, used = recommend(
+                self.data.rows, rem,
+                strategy=self.settings["strategy"],
+                scope=self.settings["scope"],
+                exclude=exclude,
+                skip_metadata=bool(self.settings["skip_metadata"]),
+                max_items=int(self.settings["max_items"]),
+            )
+            items = [{
+                "btih": r["btih"], "name": r["name"], "size": round(r["size"], 3),
+                "danger": r["danger"], "seeders": r["seeders"], "leechers": r["leechers"],
+                "anna": r["anna"], "trend": r["trend"], "aa": r["aa"],
+                "group": r["group"], "source": r["source"],
+            } for r in picked]
+            return {
+                "ok": True,
+                "items": items,
+                "count": len(items),
+                "used_gb": round(used, 2),
+                "budget_gb": round(rem, 2),
+                "total_gb": round(rem, 2),
+                "strategy": self.settings["strategy"],
+                "scope": self.settings["scope"],
+            }
+
+    # ---------------------------------------------------------------- start
+    def start_btihs(self, btihs):
+        btihs = [str(b).lower().strip() for b in (btihs or []) if str(b).strip()]
+        with self.lock:
+            if not self.settings.get("consent"):
+                return {"ok": False, "error": "请先阅读并同意页面顶部的使用须知"}
+            if not btihs:
+                return {"ok": False, "error": "没有选中任何种子"}
+            rows = {r["btih"]: r for r in self.data.rows}
+            new = []
+            skipped = 0
+            for b in btihs:
+                if b in self.state["torrents"]:
+                    skipped += 1
+                    continue
+                r = rows.get(b)
+                if not r or not r["magnet"]:
+                    skipped += 1
+                    continue
+                new.append(r)
+            if not new:
+                return {"ok": False, "error": "选中的种子都已在任务里或不存在"}
+            add_gb = sum(r["size"] for r in new)
+            if self.used_gb() + add_gb > float(self.settings["budget_gb"]) + 0.01:
+                return {"ok": False, "error": "超出空间预算：本次需要 %.2f GB，当前剩余 %.2f GB" % (
+                    add_gb, self.remaining_gb())}
+            now = time.time()
+            for r in new:
+                self.state["torrents"][r["btih"]] = {
+                    "btih": r["btih"], "name": r["name"], "size": r["size"],
+                    "danger": r["danger"], "group": r["group"], "source": r["source"],
+                    "aa": r["aa"], "magnet": r["magnet"],
+                    "save_path": self.settings["save_path"],
+                    "phase": "pending", "added_at": now, "activated_at": 0.0, "reason": "",
+                    # 救治统计：加入时的做种者数 → 之后每次数据刷新更新
+                    "seeders_at_add": r["seeders"], "seeders_now": r["seeders"],
+                    "danger_now": r["danger"], "improved": False, "rescued": False,
+                }
+            self._save_state()
+            self.log("已加入队列：%d 个种子，共 %.2f GB（跳过 %d 个）" % (len(new), add_gb, skipped))
+            return {"ok": True, "added": len(new), "skipped": skipped, "add_gb": round(add_gb, 2)}
+
+    # --------------------------------------------------------------- remove
+    def remove_one(self, btih, delete_data=False):
+        btih = str(btih).lower()
+        with self.lock:
+            rec = self.state["torrents"].get(btih)
+            if not rec:
+                return {"ok": False, "error": "任务不存在"}
+            if rec.get("phase") == "active":
+                self.engine.remove(btih, delete_files=bool(delete_data))
+            self.state["torrents"].pop(btih, None)
+            try:
+                rp = os.path.join(self.resume_dir, btih + ".bin")
+                if os.path.exists(rp):
+                    os.remove(rp)
+            except OSError:
+                pass
+            self._save_state()
+            return {"ok": True}
+
+    def remove_all(self, delete_data=False):
+        with self.lock:
+            for btih in list(self.state["torrents"].keys()):
+                self.remove_one(btih, delete_data)
+            return {"ok": True}
+
+    def retry(self, btih):
+        btih = str(btih).lower()
+        with self.lock:
+            rec = self.state["torrents"].get(btih)
+            if not rec:
+                return {"ok": False, "error": "任务不存在"}
+            if rec.get("phase") != "failed":
+                return {"ok": False, "error": "只有失败的任务可以重试"}
+            rec["phase"] = "pending"
+            rec["activated_at"] = 0.0
+            rec["reason"] = ""
+            self._save_state()
+            return {"ok": True}
+
+    # ------------------------------------------------------------ activate
+    def _resume_path(self, btih):
+        return os.path.join(self.resume_dir, btih + ".bin")
+
+    def _read_resume(self, btih):
+        try:
+            with open(self._resume_path(btih), "rb") as f:
+                return f.read() or None
+        except OSError:
+            return None
+
+    def _on_resume(self, btih, blob):
+        try:
+            _atomic_write(self._resume_path(btih), blob)
+        except OSError as e:
+            self.log("保存 resume 失败：%s" % e)
+
+    def _activate(self, btih):
+        rec = self.state["torrents"][btih]
+        try:
+            self.engine.add(btih, rec["magnet"], rec["save_path"], resume_blob=self._read_resume(btih))
+            rec["phase"] = "active"
+            rec["activated_at"] = time.time()
+            rec["reason"] = ""
+        except Exception as e:  # noqa: BLE001
+            rec["phase"] = "failed"
+            rec["reason"] = "加入引擎失败：%s" % e
+            self.log("加种失败 %s：%s" % (rec.get("name", "")[:60], e))
+
+    def _fail(self, btih, reason):
+        rec = self.state["torrents"].get(btih)
+        if not rec:
+            return
+        self.engine.remove(btih, delete_files=False)
+        rec["phase"] = "failed"
+        rec["reason"] = reason
+        self.log("放弃 %s：%s" % (rec.get("name", btih)[:60], reason))
+
+    # ------------------------------------------------------------------ tick
+    def tick(self):
+        now = time.time()
+        with self.lock:
+            sts = self.engine.poll()
+            self._last_status = sts
+
+            # 1) 报错 / 元数据超时
+            for btih, st in sts.items():
+                rec = self.state["torrents"].get(btih)
+                if not rec or rec.get("phase") != "active":
+                    continue
+                if st["errc"]:
+                    self._fail(btih, "引擎报错：%s" % st["errc"])
+                    continue
+                if st["state"] == "downloading_metadata" and rec.get("activated_at"):
+                    if now - float(rec["activated_at"]) > float(self.settings["metadata_timeout_min"]) * 60:
+                        self._fail(btih, "获取元数据超时（超过 %d 分钟无人可连，可稍后点“重试”）" % self.settings["metadata_timeout_min"])
+
+            # 2) 并发调度：在下载的任务数 < max_downloads 时，从 pending 里拉起
+            maxdl = int(self.settings["max_downloads"])
+            active_dl = 0
+            for btih, rec in self.state["torrents"].items():
+                if rec.get("phase") == "active":
+                    st = sts.get(btih)
+                    if st and st["state"] in DL_STATES:
+                        active_dl += 1
+            if active_dl < maxdl:
+                for btih, rec in self.state["torrents"].items():
+                    if rec.get("phase") != "pending":
+                        continue
+                    self._activate(btih)
+                    if rec.get("phase") == "active":
+                        sts = self.engine.poll()
+                        self._last_status = sts
+                        st = sts.get(btih)
+                        if st and st["state"] in DL_STATES:
+                            active_dl += 1
+                    if active_dl >= maxdl:
+                        break
+
+            # 3) 定期请求写 resume（结果在 poll 的 alert 里回来再落盘）
+            if now - self._last_resume_req > 60:
+                self._last_resume_req = now
+                self.engine.save_resume_all()
+
+            # 4) 状态落盘（有变化或每 30 秒）
+            if now - self._last_state_save > 30:
+                self._save_state()
+
+            # 5) 数据过期检查（每 5 分钟）
+            if now - self._last_stale_check > 300:
+                self._last_stale_check = now
+                if self.data.is_stale() and not self._refreshing:
+                    self.start_refresh_bg()
+
+    def _save_state(self):
+        try:
+            _write_json(self.state_path, self.state)
+            self._last_state_save = time.time()
+        except OSError as e:
+            self.log("写 state 失败：%s" % e)
+
+    # ------------------------------------------------------- 救治统计（救活/脱离濒危）
+    def on_data_loaded(self):
+        """每次数据（重新）加载后，对比任务加入时的做种者数，更新“脱离濒危 / 已救活”。"""
+        rows = {r["btih"]: r for r in self.data.rows}
+        if not rows:
+            return
+        now = time.time()
+        changed = False
+        with self.lock:
+            for rec in self.state["torrents"].values():
+                r = rows.get(rec["btih"])
+                if not r:
+                    continue
+                at_add = rec.get("seeders_at_add")
+                if at_add is None:
+                    at_add = r["seeders"]
+                    rec["seeders_at_add"] = at_add
+                rec["seeders_now"] = r["seeders"]
+                rec["danger_now"] = r["danger"]
+                d0 = rec.get("danger") or ""
+                if d0 not in ("critical", "endangered") or r["seeders"] <= at_add:
+                    continue
+                if not rec.get("improved") and _DANGER_RANK.get(r["danger"], 0) > _DANGER_RANK.get(d0, 0):
+                    rec["improved"] = True
+                    rec["improved_at"] = now
+                    changed = True
+                    self.log("脱离原危险档：%s —— 做种者 %s → %d（%s → %s）" % (
+                        rec.get("name", "")[:50], at_add, r["seeders"], d0, r["danger"]))
+                if r["danger"] == "healthy" and not rec.get("rescued"):
+                    rec["rescued"] = True
+                    rec["rescued_at"] = now
+                    changed = True
+                    self.log("已救活（恢复健康）：%s —— 做种者 %s → %d" % (
+                        rec.get("name", "")[:50], at_add, r["seeders"]))
+            if changed:
+                self._save_state()
+
+    # ---------------------------------------------------------- 端口可达性自检
+    def port_test(self):
+        port = self.engine.listen_port()
+        res = netcheck.port_test(port, self.engine.external_ip)
+        res["portmap"] = ("ok" if self.engine.portmap_ok else
+                          ("fail" if self.engine.portmap_ok is False else "unknown"))
+        res["incoming"] = self.engine.incoming
+        res["incoming_10m"] = self.engine.incoming_recent(600)
+        if res.get("ok"):
+            self.log("端口测试：%s:%s 外部可达 %d/%d%s" % (
+                res["ip"], res["port"], res["reachable"], res["checked"],
+                ("（" + res.get("error") + "）") if res.get("error") else ""))
+        else:
+            self.log("端口测试失败：%s" % res.get("error"))
+        return res
+
+    # ---------------------------------------------------------------- refresh
+    def start_refresh_bg(self):
+        with self._refresh_lock:
+            if self._refreshing:
+                return False
+            self._refreshing = True
+
+        def work():
+            try:
+                ok = self.data.refresh()
+                if ok:
+                    self.log("数据已刷新：抓取时间 %s，共 %s 个种子" % (
+                        self.data.meta.get("scrape_time"), self.data.meta.get("count")))
+                    self.on_data_loaded()
+                else:
+                    self.log("数据刷新失败：%s" % self.data.meta.get("error"))
+            finally:
+                with self._refresh_lock:
+                    self._refreshing = False
+
+        threading.Thread(target=work, daemon=True, name="annaseed-refresh").start()
+        return True
+
+    # --------------------------------------------------------------- snapshot
+    def snapshot(self):
+        now = time.time()
+        with self.lock:
+            sts = self._last_status or {}
+            torrents = []
+            agg = {"active": 0, "seeding": 0, "downloading": 0, "pending": 0, "failed": 0,
+                   "uploaded": 0, "download_rate": 0, "upload_rate": 0}
+            order = {"active": 0, "pending": 1, "failed": 2}
+            recs = sorted(self.state["torrents"].values(),
+                          key=lambda r: (order.get(r.get("phase"), 9), r.get("added_at") or 0))
+            for rec in recs:
+                btih = rec["btih"]
+                phase = rec.get("phase", "pending")
+                st = sts.get(btih) if phase == "active" else None
+                if phase == "active":
+                    agg["active"] += 1
+                    if st:
+                        if st["state"] == "seeding" or st["is_seeding"]:
+                            agg["seeding"] += 1
+                        elif st["state"] in DL_STATES:
+                            agg["downloading"] += 1
+                        agg["uploaded"] += st["uploaded"]
+                        agg["download_rate"] += st["download_rate"]
+                        agg["upload_rate"] += st["upload_rate"]
+                elif phase == "pending":
+                    agg["pending"] += 1
+                elif phase == "failed":
+                    agg["failed"] += 1
+                torrents.append({
+                    "btih": btih,
+                    "name": rec.get("name", ""),
+                    "size": rec.get("size", 0),
+                    "danger": rec.get("danger", ""),
+                    "phase": phase,
+                    "state": (st or {}).get("state", ""),
+                    "state_zh": ("排队中" if phase == "pending" else
+                                 ("已放弃" if phase == "failed" else
+                                  (st or {}).get("state_zh", "…"))),
+                    "progress": (st or {}).get("progress", 0.0),
+                    "uploaded": (st or {}).get("uploaded", 0),
+                    "download_rate": (st or {}).get("download_rate", 0),
+                    "upload_rate": (st or {}).get("upload_rate", 0),
+                    "peers": (st or {}).get("peers", 0),
+                    "seeds": (st or {}).get("seeds", 0),
+                    "reason": rec.get("reason", ""),
+                    "save_path": rec.get("save_path", ""),
+                    # 救治统计
+                    "seeders_at_add": rec.get("seeders_at_add"),
+                    "seeders_now": rec.get("seeders_now"),
+                    "danger_now": rec.get("danger_now", rec.get("danger")),
+                    "improved": bool(rec.get("improved")),
+                    "rescued": bool(rec.get("rescued")),
+                    "healed_at": rec.get("rescued_at") or rec.get("improved_at") or 0,
+                })
+            healed = [t for t in torrents if t["rescued"] or t["improved"]]
+            healed.sort(key=lambda t: (0 if t["rescued"] else 1, -(t.get("healed_at") or 0)))
+            used = self.used_gb()
+            budget = float(self.settings["budget_gb"])
+            meta = dict(self.data.meta)
+            return {
+                "ok": True,
+                "version": VERSION,
+                "settings": dict(self.settings),
+                "autostart": autostart_enabled(),
+                "strategies": STRATEGIES,
+                "scopes": SCOPES,
+                "danger_zh": DANGER_ZH,
+                "data": {
+                    "scrape_time": meta.get("scrape_time"),
+                    "fetched_at": meta.get("fetched_at"),
+                    "count": meta.get("count", 0),
+                    "source": meta.get("source", ""),
+                    "error": meta.get("error", ""),
+                    "ok": bool(meta.get("ok")),
+                    "stats": self.data.stats,
+                },
+                "refreshing": self._refreshing,
+                "summary": {
+                    "active": agg["active"], "seeding": agg["seeding"],
+                    "downloading": agg["downloading"], "pending": agg["pending"],
+                    "failed": agg["failed"], "uploaded": agg["uploaded"],
+                    "upload_rate": agg["upload_rate"], "download_rate": agg["download_rate"],
+                    "used_gb": round(used, 2), "budget_gb": round(budget, 2),
+                    "remaining_gb": round(max(0.0, budget - used), 2),
+                    "improved": sum(1 for t in torrents if t["improved"]),
+                    "rescued": sum(1 for t in torrents if t["rescued"]),
+                    "rescued_gb": round(sum(float(t.get("size") or 0) for t in torrents if t["improved"] or t["rescued"]), 2),
+                },
+                "torrents": torrents,
+                "healed": healed[:100],
+                "net": {
+                    "listen_port": self.engine.listen_port(),
+                    "incoming": self.engine.incoming,
+                    "incoming_10m": self.engine.incoming_recent(600),
+                    "last_incoming_ago": (int(now - self.engine.last_incoming)
+                                          if self.engine.last_incoming else None),
+                    "external_ip": self.engine.external_ip,
+                    "portmap": ("ok" if self.engine.portmap_ok else
+                                ("fail" if self.engine.portmap_ok is False else "unknown")),
+                    "portmap_msg": self.engine.portmap_msg,
+                    "listen_ok": bool(self.engine.listen_ok),
+                    "listen_msg": self.engine.listen_msg,
+                },
+                "logs": list(self.logs)[-60:],
+            }
+
+    # -------------------------------------------------------------- shutdown
+    def shutdown(self):
+        self.log("正在退出：保存断点并停止引擎 …")
+        try:
+            self.engine.shutdown()
+        except Exception as e:  # noqa: BLE001
+            self.log("引擎退出异常：%s" % e)
+        with self.lock:
+            self._save_state()
+        self.log("已退出")
+
+
+# ------------------------------------------------------------------------ main
+def main(argv=None):
+    ap = argparse.ArgumentParser(description="AnnaSeed — 安娜档案半自动做种壳")
+    ap.add_argument("--no-browser", action="store_true", help="启动后不自动打开浏览器")
+    ap.add_argument("--autostart", action="store_true", help="开机自启模式（不打开浏览器）")
+    ap.add_argument("--port", type=int, default=0, help="控制台监听端口（默认随机）")
+    ap.add_argument("--data-dir", default=None, help="数据目录（默认 %%LOCALAPPDATA%%\\AnnaSeed）")
+    ap.add_argument("--version", action="store_true")
+    args = ap.parse_args(argv)
+    if args.version:
+        print(VERSION)
+        return 0
+
+    try:
+        sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+    except Exception:  # noqa: BLE001
+        pass
+
+    data_dir = os.path.abspath(args.data_dir or default_data_dir())
+
+    # 单实例：同一数据目录只允许一个 AnnaSeed 在跑；重复启动就打开已经在跑的那个控制台
+    if not acquire_single_instance(data_dir):
+        rt = read_runtime(data_dir)
+        print("AnnaSeed 已经在运行（同一数据目录）。")
+        if rt:
+            print("控制台地址：%s" % rt["url"])
+            if not (args.no_browser or args.autostart):
+                try:
+                    webbrowser.open(rt["url"])
+                except Exception:  # noqa: BLE001
+                    pass
+        else:
+            print("没找到运行中实例的地址，请在系统托盘图标上左键打开控制台。")
+        return 0
+
+    app = App(data_dir=data_dir)
+
+    # 后台刷新数据（过期或为空时）
+    if app.data.is_stale():
+        app.start_refresh_bg()
+
+    from webui import start_server
+    server, port = start_server(app, args.port)
+    url = "http://127.0.0.1:%d/" % port
+    write_runtime(data_dir, url, port)
+    app.log("控制台地址：%s" % url)
+    try:
+        tray_mod.start_tray(app, url)
+    except Exception as e:  # noqa: BLE001
+        app.log("托盘启动异常：%s" % e)
+
+    if not (args.no_browser or args.autostart):
+        try:
+            webbrowser.open(url)
+        except Exception:  # noqa: BLE001
+            pass
+
+    try:
+        while not app.stop_event.is_set():
+            app.tick()
+            app.stop_event.wait(1.0)
+    except KeyboardInterrupt:
+        pass
+    finally:
+        print("")
+        tray_mod.stop_tray(app.tray_icon)
+        app.shutdown()
+        try:
+            server.shutdown()
+        except Exception:  # noqa: BLE001
+            pass
+        clear_runtime(data_dir)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

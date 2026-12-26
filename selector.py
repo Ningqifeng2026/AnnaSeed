@@ -1,0 +1,250 @@
+"""selector.py — 读取 ATor 的 swarm_triage 数据并选种。
+
+选种逻辑移植自 ATor 仓库 docs/js/dashboard/seed-picker.js（5 种方案），
+只是去掉了随机抖动，保证同一份数据 + 同一套设置得到同一份推荐结果。
+
+数据字段（ATor data 分支 swarm_triage.json 精简后）：
+  btih, name, group, source, size(GB), meta, seeders, leechers, completed,
+  danger, anna, magnet, aa, obsolete, trend
+"""
+from __future__ import annotations
+
+import json
+import os
+import threading
+import time
+import urllib.request
+
+DATA_URLS = [
+    "https://raw.githubusercontent.com/Project-ELYX/ATor/data/swarm_triage.json",
+    "https://cdn.jsdelivr.net/gh/Project-ELYX/ATor@data/swarm_triage.json",
+]
+
+DANGER_ORDER = {"dead": 0, "critical": 1, "endangered": 2, "healthy": 3, "unknown": 4}
+S_BONUS = {"supply-limited": -2, "stable": 0, "fragment": 5, "gone": 10}  # 数据里目前没有 swarm_state，保留映射
+T_BONUS = {"hemorrhaging": -3, "bleeding": -1, "new": 0, "stable": 0, "recovering": 1, "rallying": 3}
+
+STRATEGIES = {
+    "mixed-rescue": "混合推荐（濒危 / 勉强 各来一点）",
+    "danger-first": "最危险优先（做种者最少的先来）",
+    "anna-formula": "按 Anna 评分（分数越低越优先）",
+    "smallest-first": "小的优先（同预算装下最多种）",
+    "biggest-impact": "大的优先（最危险 + 体积最大）",
+}
+
+SCOPES = {
+    "critical": "只选濒危（1–2 个做种者）",
+    "need": "濒危 + 勉强（1–5 个做种者）",
+}
+
+DANGER_ZH = {
+    "dead": "死种",
+    "critical": "濒危",
+    "endangered": "勉强",
+    "healthy": "健康",
+    "unknown": "未知",
+}
+
+
+def _fnum(v, default=0.0):
+    try:
+        return float(v)
+    except (TypeError, ValueError):
+        return default
+
+
+def _slim(r):
+    return {
+        "btih": str(r.get("btih") or "").lower(),
+        "name": str(r.get("name") or ""),
+        "group": str(r.get("group") or ""),
+        "source": str(r.get("source") or ""),
+        "size": _fnum(r.get("data_size_gb")),
+        "meta": bool(r.get("is_metadata")),
+        "seeders": int(_fnum(r.get("live_seeders"))),
+        "leechers": int(_fnum(r.get("live_leechers"))),
+        "completed": int(_fnum(r.get("live_completed"))),
+        "danger": str(r.get("danger") or "unknown"),
+        "anna": _fnum(r.get("anna_score"), -1.0),
+        "magnet": str(r.get("magnet") or ""),
+        "aa": bool(r.get("aa_seeding")),
+        "obsolete": bool(r.get("obsolete")),
+        "trend": str(r.get("trend") or ""),
+    }
+
+
+def _swarm_key(r):
+    """做种者越少、下载者越多、趋势越好 → 分越低 → 越优先。与 ATor 的排序键一致。"""
+    return (
+        r["seeders"]
+        + 0.3 * r["leechers"]
+        + S_BONUS.get(r.get("swarm_state") or "", 0)
+        + T_BONUS.get(r["trend"], 0)
+    )
+
+
+def recommend(rows, budget_gb, strategy="mixed-rescue", scope="critical",
+              exclude=None, skip_metadata=True, max_items=800):
+    """在 budget_gb 的空间内挑出一批种子。
+
+    返回 (picked, used_gb)；picked 是 row 列表，按挑选顺序。
+    死种永远不会被选中：它们没有可用数据源，光加磁力是下不动的。
+    """
+    exclude = set(exclude or ())
+    allowed = {"critical"} if scope == "critical" else {"critical", "endangered"}
+    cands = []
+    for r in rows:
+        if r["obsolete"] or not r["magnet"] or r["size"] <= 0:
+            continue
+        if r["meta"] and skip_metadata:
+            continue
+        if r["danger"] not in allowed:
+            continue
+        if r["btih"] in exclude:
+            continue
+        if r["size"] > budget_gb:
+            continue
+        cands.append(r)
+
+    picked = []
+    used = 0.0
+
+    if strategy == "mixed-rescue":
+        buckets = {k: [] for k in allowed}
+        for r in cands:
+            buckets[r["danger"]].append(r)
+        for k in buckets:
+            buckets[k].sort(key=_swarm_key)
+        order = [k for k in ("critical", "endangered") if k in allowed]
+        idx = {k: 0 for k in order}
+        stuck = 0
+        while stuck < len(order) and len(picked) < max_items:
+            stuck = 0
+            for lvl in order:
+                b = buckets[lvl]
+                added = False
+                while idx[lvl] < len(b):
+                    r = b[idx[lvl]]
+                    idx[lvl] += 1
+                    if used + r["size"] <= budget_gb and len(picked) < max_items:
+                        picked.append(r)
+                        used += r["size"]
+                        added = True
+                        break
+                if not added:
+                    stuck += 1
+    else:
+        if strategy == "danger-first":
+            cands.sort(key=lambda r: (DANGER_ORDER.get(r["danger"], 4), _swarm_key(r)))
+        elif strategy == "anna-formula":
+            cands.sort(key=lambda r: (
+                S_BONUS.get(r.get("swarm_state") or "", 0),
+                r["anna"] if r["anna"] >= 0 else 1e9,
+            ))
+        elif strategy == "smallest-first":
+            cands.sort(key=lambda r: (S_BONUS.get(r.get("swarm_state") or "", 0), r["size"]))
+        elif strategy == "biggest-impact":
+            cands.sort(key=lambda r: (
+                S_BONUS.get(r.get("swarm_state") or "", 0),
+                DANGER_ORDER.get(r["danger"], 4),
+                -r["size"],
+            ))
+        else:
+            raise ValueError("unknown strategy: %s" % strategy)
+        for r in cands:
+            if len(picked) >= max_items:
+                break
+            if used + r["size"] <= budget_gb:
+                picked.append(r)
+                used += r["size"]
+
+    return picked, used
+
+
+class DataStore:
+    """swarm_triage.json 的本地缓存 + 下载刷新。"""
+
+    def __init__(self, cache_dir):
+        self.cache_dir = cache_dir
+        self.path = os.path.join(cache_dir, "swarm_triage.json")
+        self._lock = threading.RLock()
+        self.rows = []
+        self.stats = {}
+        self.meta = {"scrape_time": None, "fetched_at": None, "source": "", "count": 0, "ok": False, "error": ""}
+        self._refreshing = False
+
+    # ---------- 读本地缓存 ----------
+    def load(self):
+        try:
+            with open(self.path, "rb") as f:
+                raw = json.loads(f.read().decode("utf-8"))
+            rows = [_slim(r) for r in raw.get("rows", [])]
+            if len(rows) < 100:
+                raise ValueError("rows too few: %d" % len(rows))
+        except Exception as e:  # noqa: BLE001
+            with self._lock:
+                self.meta["error"] = "本地缓存不可用：%s" % e
+                self.meta["ok"] = False
+            return False
+        st = raw.get("stats", {}) or {}
+        mtime = os.path.getmtime(self.path)
+        with self._lock:
+            self.rows = rows
+            self.stats = st
+            self.meta.update({
+                "scrape_time": st.get("scrape_time"),
+                "fetched_at": time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(mtime)),
+                "fetched_ts": mtime,
+                "count": len(rows),
+                "ok": True,
+                "error": "",
+                "source": "本地缓存",
+            })
+        return True
+
+    # ---------- 联网刷新 ----------
+    def refresh(self):
+        with self._lock:
+            if self._refreshing:
+                return False
+            self._refreshing = True
+        try:
+            data, last_err = None, ""
+            for url in DATA_URLS:
+                try:
+                    req = urllib.request.Request(url, headers={"User-Agent": "AnnaSeed/0.1"})
+                    with urllib.request.urlopen(req, timeout=60) as resp:
+                        blob = resp.read()
+                    parsed = json.loads(blob.decode("utf-8"))
+                    if not isinstance(parsed.get("rows"), list) or len(parsed["rows"]) < 100:
+                        raise ValueError("返回内容不是 swarm_triage 数据")
+                    data = blob
+                    break
+                except Exception as e:  # noqa: BLE001
+                    last_err = "%s: %s" % (url, e)
+            if data is None:
+                raise RuntimeError(last_err or "没有可用数据源")
+
+            os.makedirs(self.cache_dir, exist_ok=True)
+            tmp = self.path + ".tmp"
+            with open(tmp, "wb") as f:
+                f.write(data)
+            os.replace(tmp, self.path)
+
+            if self.load():
+                with self._lock:
+                    self.meta["source"] = "在线刷新"
+                return True
+            return False
+        except Exception as e:  # noqa: BLE001
+            with self._lock:
+                self.meta["error"] = "刷新失败：%s" % e
+            return False
+        finally:
+            with self._lock:
+                self._refreshing = False
+
+    def is_stale(self, max_age_sec=2 * 3600):
+        with self._lock:
+            ts = self.meta.get("fetched_ts")
+            return (not self.meta.get("ok")) or (ts is None) or (time.time() - ts > max_age_sec)
