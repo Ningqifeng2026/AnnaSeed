@@ -120,6 +120,12 @@ AnnaSeed.exe [--no-browser] [--autostart] [--port 8765] [--data-dir D:\AnnaSeed]
 - `--version`：打印版本号
 - 帮助文本与 CLI 提示会跟随系统语言（或 `ANNASEED_LANG`）显示中文 / English / Русский
 
+### 给 AI Agent 的一键落地 Prompt
+
+不想自己点？把 [`docs/agent-prompt.md`](docs/agent-prompt.md) 里的 Prompt 整段复制给能执行命令的 AI Agent（Aion CLI / Claude Code / Codex / Cursor 等），它会完成下载、SHA-256 校验、启动、配置、端口体检，并在**使用须知同意、选种确认、改防火墙/路由器**处停下等你确认（中 / English / Русский 三版 Prompt 都在里面）。
+
+仓库根目录的 [`AGENTS.md`](AGENTS.md) 是给编程 Agent 的工作指南：架构地图、i18n/数据/API 不变量、已知坑、发版流程。
+
 ---
 
 ## 它到底做了什么

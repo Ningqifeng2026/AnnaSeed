@@ -99,6 +99,12 @@ AnnaSeed.exe [--no-browser] [--autostart] [--port 8765] [--data-dir D:\AnnaSeed]
 - `--data-dir`: data directory (default `%LOCALAPPDATA%\AnnaSeed`)
 - `--version`: print the version
 
+### One-click landing prompt for AI agents
+
+Don't want to click through it yourself? Copy a prompt from [`docs/agent-prompt.md`](docs/agent-prompt.md) into any command-capable AI agent (Aion CLI / Claude Code / Codex / Cursor). It downloads, verifies SHA-256, starts, configures and port-tests AnnaSeed, and **stops for your confirmation** at the consent notice, torrent selection, and firewall/router changes (prompts in 简体中文 / English / Русский).
+
+[`AGENTS.md`](AGENTS.md) is the working guide for coding agents: architecture map, i18n/data/API invariants, known pitfalls, release flow.
+
 ---
 
 ## What it actually does
