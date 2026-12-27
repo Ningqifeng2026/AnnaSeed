@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>AnnaSeed — Anna's Archive 半自动做种壳（本地 · 单文件 exe · MIT）</title>
 <meta name="description" content="AnnaSeed：给 Anna's Archive / ATor 做种项目用的纯本地半自动做种壳。内置离线数据基线与 11 个在线镜像（含 saveanna.org），按预算推荐濒危种子，libtorrent 下载并长期做种，支持 PeerBanHelper。Windows 单文件 exe，MIT 开源，界面支持简体中文 / English / Русский。">
-<meta name="keywords" content="AnnaSeed, Anna's Archive, 安娜的档案, 做种, 保种, seeding, ATor, swarm_triage, libtorrent, BitTorrent, 磁力, magnet, PeerBanHelper, PBH, 离线, offline, Russian, English">
+<meta name="keywords" content="AnnaSeed, Anna's Archive, 安娜的档案, 做种, 保种, seeding, ATor, swarm_triage, libtorrent, BitTorrent, 磁力, magnet, PeerBanHelper, PBH, 离线, offline, Russian, English, AI agent, AGENTS.md, prompt">
 <link rel="canonical" href="https://ningqifeng2026.github.io/AnnaSeed/">
 <meta property="og:type" content="website">
 <meta property="og:title" content="AnnaSeed — Anna's Archive 半自动做种壳 / semi-automatic seeding shell">
@@ -55,6 +55,11 @@
   ol.steps li{margin:8px 0;color:#cbd5e1}
   code{background:#0d1729;border:1px solid var(--line);border-radius:6px;padding:1px 6px;font-size:14px}
   pre{background:#0d1729;border:1px solid var(--line);border-radius:10px;padding:14px 16px;overflow:auto;font-size:14px}
+  .prompt{display:flex;flex-direction:column;align-items:flex-end;gap:6px;margin:0 0 14px}
+  .prompt pre{align-self:stretch;margin:0;white-space:pre-wrap;word-break:break-word;font-size:13.5px;line-height:1.65}
+  .copybtn{font:inherit;font-size:12.5px;padding:4px 12px;border-radius:8px;border:1px solid var(--line);background:#0d1729;color:var(--muted);cursor:pointer}
+  .copybtn:hover{color:var(--fg);border-color:var(--accent)}
+  .copybtn.ok{color:#86efac;border-color:#166534}
   details{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px 16px;margin:8px 0}
   summary{cursor:pointer;font-weight:600;color:#dbeafe}
   details p{color:var(--muted);margin:8px 0 2px}
@@ -122,6 +127,21 @@
     <p>数据目录默认 <code>%LOCALAPPDATA%\AnnaSeed</code>，里面是 <code>settings.json</code> / <code>state.json</code> / <code>resume\&lt;btih&gt;.bin</code> / <code>cache\swarm_triage.json</code>。</p>
     <p>强制指定界面语言：设置环境变量 <code>ANNASEED_LANG=zh|en|ru</code>，或在页面右上角语言下拉框中选择（写入 <code>settings.json</code> 的 <code>lang</code> 项：<code>auto|zh|en|ru</code>）。</p>
   </details>
+</section>
+
+<section class="agent">
+  <h2>给 AI Agent 的一键落地 Prompt</h2>
+  <p class="lead" style="margin-bottom:14px">不想自己一步步点？把下面的 Prompt 整段贴给能执行命令的 AI Agent（Aion CLI / Claude Code / Codex / Cursor 等，Windows PowerShell）。它会完成下载、SHA-256 校验、启动、配置、端口体检，并在<strong>使用须知同意、选种确认、改防火墙 / 路由器</strong>处停下等你确认。</p>
+  <div class="prompt"><button type="button" class="copybtn" data-copy data-copied="已复制">复制 Prompt</button><pre>帮我在这台 Windows 电脑上一键落地 AnnaSeed（https://github.com/Ningqifeng2026/AnnaSeed）：
+先读仓库 AGENTS.md 和 docs/agent-prompt.md 里的「用户一键落地 Prompt」，严格照做。
+硬性要求：下载 exe 后校验 SHA-256 并与 Release 说明一致；不替我在「使用须知」上点同意；不替我确认做种清单；改防火墙 / 路由器前先问我；不要编造结果。
+现在只做：环境检查 → 下载校验 → 后台启动（--no-browser --port 8765）→ 读 /api/state 汇报，然后停下等我决定。</pre></div>
+  <div class="grid">
+    <div class="card"><h3>🧑‍💻 用户版 Prompt</h3><p>简体中文 / English / Русский 三版，从下载校验、配置到端口体检全程指引。<br><a href="https://github.com/Ningqifeng2026/AnnaSeed/blob/main/docs/agent-prompt.md">docs/agent-prompt.md</a></p></div>
+    <div class="card"><h3>🛠️ 开发者版 Prompt</h3><p>从源码：venv → 依赖 → 25 项离线测试 → 本地冒烟 → PyInstaller 打包 → exe 三语冒烟。</p></div>
+    <div class="card"><h3>📦 维护者发版 Prompt</h3><p>改版本号 → 测试 → 打包 → 记录 SHA-256 → GitHub Release → Pages / About 验证。</p></div>
+    <div class="card"><h3>📘 AGENTS.md</h3><p>给编程 Agent 的工作指南：架构地图、i18n / 数据 / API 不变量、已知坑、HTTP API 速查。<br><a href="https://github.com/Ningqifeng2026/AnnaSeed/blob/main/AGENTS.md">AGENTS.md</a></p></div>
+  </div>
 </section>
 
 <section>
@@ -204,6 +224,21 @@
   </details>
 </section>
 
+<section class="agent">
+  <h2>One-click landing prompt for AI agents</h2>
+  <p class="lead" style="margin-bottom:14px">Don't want to click through it yourself? Paste the prompt below into any command-capable AI agent (Aion CLI / Claude Code / Codex / Cursor, Windows PowerShell). It downloads, verifies SHA-256, starts, configures and port-tests AnnaSeed, and <strong>stops for your confirmation</strong> at the usage notice, torrent selection and firewall / router changes.</p>
+  <div class="prompt"><button type="button" class="copybtn" data-copy data-copied="Copied">Copy prompt</button><pre>Set up AnnaSeed (https://github.com/Ningqifeng2026/AnnaSeed) on this Windows PC in one go.
+First read AGENTS.md and the "User one-click landing prompt" in docs/agent-prompt.md and follow it strictly.
+Hard rules: verify SHA-256 after downloading the exe and compare it with the release notes; never accept the usage notice for me; never pick or confirm torrents for me; ask before changing the firewall / router; never fabricate results.
+For now only: check environment → download &amp; verify → launch in the background (--no-browser --port 8765) → read /api/state and report, then stop and wait for me.</pre></div>
+  <div class="grid">
+    <div class="card"><h3>🧑‍💻 User prompt</h3><p>Simplified Chinese / English / Русский versions, from download verification and settings to the port check.<br><a href="https://github.com/Ningqifeng2026/AnnaSeed/blob/main/docs/agent-prompt.md">docs/agent-prompt.md</a></p></div>
+    <div class="card"><h3>🛠️ Developer prompt</h3><p>From source: venv → dependencies → 25 offline tests → local smoke → PyInstaller build → trilingual exe smoke.</p></div>
+    <div class="card"><h3>📦 Maintainer release prompt</h3><p>Bump version → tests → build → record SHA-256 → GitHub Release → verify Pages / About.</p></div>
+    <div class="card"><h3>📘 AGENTS.md</h3><p>Working guide for coding agents: architecture map, i18n / data / API invariants, known pitfalls, HTTP API quick reference.<br><a href="https://github.com/Ningqifeng2026/AnnaSeed/blob/main/AGENTS.md">AGENTS.md</a></p></div>
+  </div>
+</section>
+
 <section>
   <h2>FAQ</h2>
   <details><summary>How is AnnaSeed different from qBittorrent?</summary><p>AnnaSeed is a dedicated “recommend → confirm → download → seed long-term” shell for the preservation effort: it picks endangered torrents with 1–5 seeders from ATor data and sorts them for you; the libtorrent engine is embedded, so <strong>you do not need qBittorrent</strong>.</p></details>
@@ -284,6 +319,21 @@
   </details>
 </section>
 
+<section class="agent">
+  <h2>Промпт «установка в один клик» для AI-агентов</h2>
+  <p class="lead" style="margin-bottom:14px">Не хотите настраивать вручную? Вставьте промпт ниже в любого AI-агента с доступом к командам (Aion CLI / Claude Code / Codex / Cursor, Windows PowerShell). Он скачает, проверит SHA-256, запустит, настроит и проверит порт AnnaSeed, а <strong>остановится для вашего подтверждения</strong> на согласии с уведомлением, выборе торрентов и изменениях брандмауэра / роутера.</p>
+  <div class="prompt"><button type="button" class="copybtn" data-copy data-copied="Скопировано">Скопировать промпт</button><pre>Установи AnnaSeed (https://github.com/Ningqifeng2026/AnnaSeed) на этот Windows-компьютер в один клик.
+Сначала прочитай AGENTS.md и «Промпт установки в один клик» в docs/agent-prompt.md и строго следуй ему.
+Жёсткие правила: после скачивания exe проверь SHA-256 и сравни с описанием релиза; не принимай за меня уведомление (consent); не выбирай и не подтверждай торренты за меня; перед изменением брандмауэра / роутера спроси меня; не выдумывай результаты.
+Сейчас сделай только: проверка среды → скачивание и проверка → запуск в фоне (--no-browser --port 8765) → прочитай /api/state и отчитайся, затем остановись и жди моего решения.</pre></div>
+  <div class="grid">
+    <div class="card"><h3>🧑‍💻 Промпт для пользователя</h3><p>Версии на 简体中文 / English / Русский: от проверки загрузки и настроек до проверки порта.<br><a href="https://github.com/Ningqifeng2026/AnnaSeed/blob/main/docs/agent-prompt.md">docs/agent-prompt.md</a></p></div>
+    <div class="card"><h3>🛠️ Промпт для разработчика</h3><p>Из исходников: venv → зависимости → 25 офлайн-тестов → локальный дымовой тест → сборка PyInstaller → трёхъязычный дымовой тест exe.</p></div>
+    <div class="card"><h3>📦 Промпт для релиза</h3><p>Смена версии → тесты → сборка → запись SHA-256 → GitHub Release → проверка Pages / About.</p></div>
+    <div class="card"><h3>📘 AGENTS.md</h3><p>Руководство для агентов-разработчиков: карта архитектуры, инварианты i18n / данных / API, известные подводные камни, справка по HTTP API.<br><a href="https://github.com/Ningqifeng2026/AnnaSeed/blob/main/AGENTS.md">AGENTS.md</a></p></div>
+  </div>
+</section>
+
 <section>
   <h2>Частые вопросы</h2>
   <details><summary>Чем AnnaSeed отличается от qBittorrent?</summary><p>AnnaSeed — специализированная оболочка «рекомендация → подтверждение → загрузка → долгая раздача» для проекта сохранения: она выбирает из данных ATor исчезающие раздачи с 1–5 сидами и сортирует их; движок libtorrent уже встроен, поэтому <strong>qBittorrent устанавливать не нужно</strong>.</p></details>
@@ -344,6 +394,29 @@
       var lang = b.getAttribute('data-set-lang');
       pick(lang);
       try { localStorage.setItem('annaseed_lang', lang); } catch(e){}
+    });
+  });
+  Array.prototype.slice.call(document.querySelectorAll('[data-copy]')).forEach(function(btn){
+    btn.addEventListener('click', function(){
+      var pre = btn.parentNode.querySelector('pre');
+      var txt = pre ? pre.textContent : '';
+      var label = btn.textContent;
+      function done(){
+        btn.textContent = btn.getAttribute('data-copied') || 'Copied';
+        btn.classList.add('ok');
+        setTimeout(function(){ btn.textContent = label; btn.classList.remove('ok'); }, 1600);
+      }
+      function fallback(){
+        try {
+          var ta = document.createElement('textarea');
+          ta.value = txt; ta.style.position = 'fixed'; ta.style.opacity = '0';
+          document.body.appendChild(ta); ta.select(); document.execCommand('copy');
+          document.body.removeChild(ta); done();
+        } catch(e){}
+      }
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(txt).then(done, fallback);
+      } else fallback();
     });
   });
   pick(detect());
