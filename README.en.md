@@ -30,6 +30,43 @@ The app UI, CLI help, logs, error messages, data-source notices and the project 
 - Data-source labels (`Built-in baseline` / `Local cache` / `Online refresh`), warnings, strategy/scope/danger names and torrent states are all re-rendered server-side, so switching language does not re-download anything.
 - Chinese remains the default fallback table; missing translations fall back to Chinese, then English.
 
+## Quick start
+
+1. Download `AnnaSeed.exe` from [Releases](https://github.com/Ningqifeng2026/AnnaSeed/releases) and run it (or `pip install -r requirements.txt` then `python app.py` from the source directory).
+2. The local console opens in your browser (binds `127.0.0.1` only, random port).
+3. On first run, read “4 things to know before you start” and accept the notice.
+4. In **1 · Settings** choose: save path, disk budget, strategy, scope, upload/download limits, concurrent downloads, listen port → save.
+5. In **2 · Selection** click “Generate recommendations” → review the list (all checked by default) → uncheck some → click “Start seeding selected”.
+6. Watch **3 · My tasks**: queued / fetching metadata / downloading / seeding / abandoned.
+
+To quit: “Quit” at the top right or tray icon → right click → “Quit AnnaSeed” (both save resume data before stopping the engine). Closing the black console window also exits, but may lose up to the last 60 seconds of resume data (rechecked on next start).
+
+Closing the browser leaves the app running in the tray (expected). Launching the exe again does not open a second instance; it opens the console of the running one (Windows named mutex + `runtime.json`).
+
+### Command line
+
+```
+AnnaSeed.exe [--no-browser] [--autostart] [--port 8765] [--data-dir D:\AnnaSeed] [--version]
+```
+
+- `--autostart`: autostart mode (does not open the browser; the “Start with Windows” checkbox on the page writes to `HKCU\...\Run`)
+- `--port`: console port (default 0 = random)
+- `--data-dir`: data directory (default `%LOCALAPPDATA%\AnnaSeed`)
+- `--version`: print the version
+
+### One-click landing prompt for AI agents
+
+Don't want to click through it yourself? Copy a prompt from [`docs/agent-prompt.md`](docs/agent-prompt.md) into any command-capable AI agent (Aion CLI / Claude Code / Codex / Cursor). It downloads, verifies SHA-256, starts, configures and port-tests AnnaSeed, and **stops for your confirmation** at the consent notice, torrent selection, and firewall/router changes (prompts in 简体中文 / English / Русский).
+
+[`AGENTS.md`](AGENTS.md) is the working guide for coding agents: architecture map, i18n/data/API invariants, known pitfalls, release flow.
+
+### Community tutorials
+
+- 📄 **[AnnaSeed.exe guide (by Echo)](docs/tutorials/annaseed-guide-echo.pdf)** — 5-page Chinese illustrated PDF: no qBittorrent / PBH needed, download links, run as administrator, first-run notice, save path / budget / strategy / scope / limits / concurrency / port, generate recommendations, start seeding, task states, how to quit. [Open in browser](https://ningqifeng2026.github.io/AnnaSeed/tutorials/annaseed-guide-echo.pdf) ｜ [View on GitHub](https://github.com/Ningqifeng2026/AnnaSeed/blob/main/docs/tutorials/annaseed-guide-echo.pdf)
+- Collection notes and how to contribute: [`docs/tutorials/README.md`](docs/tutorials/README.md) (copyright belongs to the author; open an issue for edits or removal).
+
+---
+
 ## v0.4.0
 
 - Full **English and Russian localization**: web console, CLI (`--help`, errors), logs, tray menu, PBH compatibility logs, error/reason texts, data-source warnings.
@@ -72,43 +109,6 @@ The app UI, CLI help, logs, error messages, data-source notices and the project 
    - Rules: `danger` was critical/endangered and `live_seeders` is higher than at add time with a better grade → **left the danger tier**; grade reaches `healthy` (>5 seeders) → **rescued (healthy)**
    - A “4 · Rescue log” card + summary counters (left danger tier N / rescued M); a drop in seeders does **not** revoke a badge
    - Data updates every 2 hours, so entries appear after the next refresh (or click “Refresh data”)
-
----
-
-## Quick start
-
-1. Download `AnnaSeed.exe` from [Releases](https://github.com/Ningqifeng2026/AnnaSeed/releases) and run it (or `pip install -r requirements.txt` then `python app.py` from the source directory).
-2. The local console opens in your browser (binds `127.0.0.1` only, random port).
-3. On first run, read “4 things to know before you start” and accept the notice.
-4. In **1 · Settings** choose: save path, disk budget, strategy, scope, upload/download limits, concurrent downloads, listen port → save.
-5. In **2 · Selection** click “Generate recommendations” → review the list (all checked by default) → uncheck some → click “Start seeding selected”.
-6. Watch **3 · My tasks**: queued / fetching metadata / downloading / seeding / abandoned.
-
-To quit: “Quit” at the top right or tray icon → right click → “Quit AnnaSeed” (both save resume data before stopping the engine). Closing the black console window also exits, but may lose up to the last 60 seconds of resume data (rechecked on next start).
-
-Closing the browser leaves the app running in the tray (expected). Launching the exe again does not open a second instance; it opens the console of the running one (Windows named mutex + `runtime.json`).
-
-### Command line
-
-```
-AnnaSeed.exe [--no-browser] [--autostart] [--port 8765] [--data-dir D:\AnnaSeed] [--version]
-```
-
-- `--autostart`: autostart mode (does not open the browser; the “Start with Windows” checkbox on the page writes to `HKCU\...\Run`)
-- `--port`: console port (default 0 = random)
-- `--data-dir`: data directory (default `%LOCALAPPDATA%\AnnaSeed`)
-- `--version`: print the version
-
-### One-click landing prompt for AI agents
-
-Don't want to click through it yourself? Copy a prompt from [`docs/agent-prompt.md`](docs/agent-prompt.md) into any command-capable AI agent (Aion CLI / Claude Code / Codex / Cursor). It downloads, verifies SHA-256, starts, configures and port-tests AnnaSeed, and **stops for your confirmation** at the consent notice, torrent selection, and firewall/router changes (prompts in 简体中文 / English / Русский).
-
-[`AGENTS.md`](AGENTS.md) is the working guide for coding agents: architecture map, i18n/data/API invariants, known pitfalls, release flow.
-
-### Community tutorials
-
-- 📄 **[AnnaSeed.exe guide (by Echo)](docs/tutorials/annaseed-guide-echo.pdf)** — 5-page Chinese illustrated PDF: no qBittorrent / PBH needed, download links, run as administrator, first-run notice, save path / budget / strategy / scope / limits / concurrency / port, generate recommendations, start seeding, task states, how to quit. [Open in browser](https://ningqifeng2026.github.io/AnnaSeed/tutorials/annaseed-guide-echo.pdf) ｜ [View on GitHub](https://github.com/Ningqifeng2026/AnnaSeed/blob/main/docs/tutorials/annaseed-guide-echo.pdf)
-- Collection notes and how to contribute: [`docs/tutorials/README.md`](docs/tutorials/README.md) (copyright belongs to the author; open an issue for edits or removal).
 
 ---
 

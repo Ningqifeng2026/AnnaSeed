@@ -30,6 +30,44 @@
 - 数据来源（内置基线 / 本地缓存 / 在线刷新）、警告、策略/范围/危险等级名称和任务状态都由服务端按当前语言渲染，切换语言不会重新下载数据。
 - 中文是默认与兜底语言；缺失翻译时回退中文，再回退英文。
 
+## 快速开始
+
+1. 到 [Releases](https://github.com/Ningqifeng2026/AnnaSeed/releases) 下载 `AnnaSeed.exe` 直接运行（或在源码目录 `pip install -r requirements.txt` 后 `python app.py`）。
+2. 浏览器会自动打开本地控制台（只监听 `127.0.0.1`，随机端口）。
+3. 首次运行先读「开始之前，请先看这 4 件事」，点同意。
+4. 在 **1 · 设置** 里选好：保存位置、空间预算、选种方案、选种范围、上传/下载限速、并发下载数、监听端口 → 保存设置。
+5. 在 **2 · 选种** 点「生成推荐列表」→ 看列表（默认全选）→ 可取消勾选 → 点「开始做种选中项」。
+6. 在 **3 · 我的任务** 里看状态：排队中 / 获取元数据 / 下载中 / 做种中 / 已放弃。
+
+关闭方式：点右上角「退出程序」或系统托盘图标右键「退出 AnnaSeed」（都会先保存断点再停引擎）。直接关掉黑色控制台窗口也能退出，但最多会丢掉最近 60 秒的断点（下次启动会重新校验已下载的部分）。
+
+浏览器关掉后程序仍在托盘里跑（正常现象）；再次双击 exe 不会开第二个实例，而是直接打开已经在跑的那个控制台（Windows 命名互斥锁 + `runtime.json`）。
+
+### 命令行参数
+
+```
+AnnaSeed.exe [--no-browser] [--autostart] [--port 8765] [--data-dir D:\AnnaSeed] [--version]
+```
+
+- `--autostart`：开机自启模式（不自动打开浏览器；可在页面上勾选「开机自启」，写入 `HKCU\...\Run`）
+- `--port`：指定控制台端口（默认 0 = 随机）
+- `--data-dir`：数据目录（默认 `%LOCALAPPDATA%\AnnaSeed`）
+- `--version`：打印版本号
+- 帮助文本与 CLI 提示会跟随系统语言（或 `ANNASEED_LANG`）显示中文 / English / Русский
+
+### 给 AI Agent 的一键落地 Prompt
+
+不想自己点？把 [`docs/agent-prompt.md`](docs/agent-prompt.md) 里的 Prompt 整段复制给能执行命令的 AI Agent（Aion CLI / Claude Code / Codex / Cursor 等），它会完成下载、SHA-256 校验、启动、配置、端口体检，并在**使用须知同意、选种确认、改防火墙/路由器**处停下等你确认（中 / English / Русский 三版 Prompt 都在里面）。
+
+仓库根目录的 [`AGENTS.md`](AGENTS.md) 是给编程 Agent 的工作指南：架构地图、i18n/数据/API 不变量、已知坑、发版流程。
+
+### 社区教程
+
+- 📄 **[AnnaSeed.exe 使用教程（作者：Echo）](docs/tutorials/annaseed-guide-echo.pdf)** — 5 页中文图文 PDF：免装 qBittorrent / PBH、下载地址、管理员运行、首次须知、保存位置与预算等设置、生成推荐、开始做种、任务状态与退出。[浏览器打开](https://ningqifeng2026.github.io/AnnaSeed/tutorials/annaseed-guide-echo.pdf) ｜ [GitHub 查看](https://github.com/Ningqifeng2026/AnnaSeed/blob/main/docs/tutorials/annaseed-guide-echo.pdf)
+- 收录说明与投稿方式见 [`docs/tutorials/README.md`](docs/tutorials/README.md)（版权归原作者；想修改或下架请开 issue）。
+
+---
+
 ## v0.4.0
 
 - **完整英文 / 俄文本地化**：网页控制台、CLI（`--help`、错误）、日志、托盘菜单、PBH 兼容日志、错误/原因文案、数据源警告。
@@ -92,44 +130,6 @@ Full documentation: [README.en.md](README.en.md) (English) · [README.ru.md](REA
    - 规则：`danger` 原本是 critical / endangered 且 `live_seeders` 比加入时多，且等级变好 → **脱离危险档**；等级到 `healthy`（>5 做种者）→ **已救活（恢复健康）**
    - 页面出现「4 · 救治记录」卡片 + 汇总计数（脱离危险档 N / 已救活 M）；做种者数回落**不会**撤销已得标记
    - 数据每 2 小时更新一次，所以记录要等下一次刷新才出现（可手动点「刷新数据」）
-
----
-
-## 快速开始
-
-1. 到 [Releases](https://github.com/Ningqifeng2026/AnnaSeed/releases) 下载 `AnnaSeed.exe` 直接运行（或在源码目录 `pip install -r requirements.txt` 后 `python app.py`）。
-2. 浏览器会自动打开本地控制台（只监听 `127.0.0.1`，随机端口）。
-3. 首次运行先读「开始之前，请先看这 4 件事」，点同意。
-4. 在 **1 · 设置** 里选好：保存位置、空间预算、选种方案、选种范围、上传/下载限速、并发下载数、监听端口 → 保存设置。
-5. 在 **2 · 选种** 点「生成推荐列表」→ 看列表（默认全选）→ 可取消勾选 → 点「开始做种选中项」。
-6. 在 **3 · 我的任务** 里看状态：排队中 / 获取元数据 / 下载中 / 做种中 / 已放弃。
-
-关闭方式：点右上角「退出程序」或系统托盘图标右键「退出 AnnaSeed」（都会先保存断点再停引擎）。直接关掉黑色控制台窗口也能退出，但最多会丢掉最近 60 秒的断点（下次启动会重新校验已下载的部分）。
-
-浏览器关掉后程序仍在托盘里跑（正常现象）；再次双击 exe 不会开第二个实例，而是直接打开已经在跑的那个控制台（Windows 命名互斥锁 + `runtime.json`）。
-
-### 命令行参数
-
-```
-AnnaSeed.exe [--no-browser] [--autostart] [--port 8765] [--data-dir D:\AnnaSeed] [--version]
-```
-
-- `--autostart`：开机自启模式（不自动打开浏览器；可在页面上勾选「开机自启」，写入 `HKCU\...\Run`）
-- `--port`：指定控制台端口（默认 0 = 随机）
-- `--data-dir`：数据目录（默认 `%LOCALAPPDATA%\AnnaSeed`）
-- `--version`：打印版本号
-- 帮助文本与 CLI 提示会跟随系统语言（或 `ANNASEED_LANG`）显示中文 / English / Русский
-
-### 给 AI Agent 的一键落地 Prompt
-
-不想自己点？把 [`docs/agent-prompt.md`](docs/agent-prompt.md) 里的 Prompt 整段复制给能执行命令的 AI Agent（Aion CLI / Claude Code / Codex / Cursor 等），它会完成下载、SHA-256 校验、启动、配置、端口体检，并在**使用须知同意、选种确认、改防火墙/路由器**处停下等你确认（中 / English / Русский 三版 Prompt 都在里面）。
-
-仓库根目录的 [`AGENTS.md`](AGENTS.md) 是给编程 Agent 的工作指南：架构地图、i18n/数据/API 不变量、已知坑、发版流程。
-
-### 社区教程
-
-- 📄 **[AnnaSeed.exe 使用教程（作者：Echo）](docs/tutorials/annaseed-guide-echo.pdf)** — 5 页中文图文 PDF：免装 qBittorrent / PBH、下载地址、管理员运行、首次须知、保存位置与预算等设置、生成推荐、开始做种、任务状态与退出。[浏览器打开](https://ningqifeng2026.github.io/AnnaSeed/tutorials/annaseed-guide-echo.pdf) ｜ [GitHub 查看](https://github.com/Ningqifeng2026/AnnaSeed/blob/main/docs/tutorials/annaseed-guide-echo.pdf)
-- 收录说明与投稿方式见 [`docs/tutorials/README.md`](docs/tutorials/README.md)（版权归原作者；想修改或下架请开 issue）。
 
 ---
 
