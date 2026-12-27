@@ -126,6 +126,11 @@ AnnaSeed.exe [--no-browser] [--autostart] [--port 8765] [--data-dir D:\AnnaSeed]
 
 仓库根目录的 [`AGENTS.md`](AGENTS.md) 是给编程 Agent 的工作指南：架构地图、i18n/数据/API 不变量、已知坑、发版流程。
 
+### 社区教程
+
+- 📄 **[AnnaSeed.exe 使用教程（作者：Echo）](docs/tutorials/annaseed-guide-echo.pdf)** — 5 页中文图文 PDF：免装 qBittorrent / PBH、下载地址、管理员运行、首次须知、保存位置与预算等设置、生成推荐、开始做种、任务状态与退出。[浏览器打开](https://ningqifeng2026.github.io/AnnaSeed/tutorials/annaseed-guide-echo.pdf) ｜ [GitHub 查看](https://github.com/Ningqifeng2026/AnnaSeed/blob/main/docs/tutorials/annaseed-guide-echo.pdf)
+- 收录说明与投稿方式见 [`docs/tutorials/README.md`](docs/tutorials/README.md)（版权归原作者；想修改或下架请开 issue）。
+
 ---
 
 ## 它到底做了什么
@@ -245,7 +250,7 @@ annaseed/
 │   ├─ test_restart.py    断点恢复测试
 │   ├─ test_rescue.py     救治统计逻辑（伪造做种者变化，不联网）
 │   └─ test_port_open.py  端口可达性正例验证（本机开临时监听再外部探测）
-├─ docs/           界面截图 + GitHub Pages 主页（index.html，三语）+ 社交预览图
+├─ docs/           界面截图 + GitHub Pages 主页（index.html，三语）+ 社交预览图 + tutorials/ 社区教程
 ├─ .gitignore
 ├─ LICENSE         MIT
 ├─ CHANGELOG.md

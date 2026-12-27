@@ -105,6 +105,11 @@ Don't want to click through it yourself? Copy a prompt from [`docs/agent-prompt.
 
 [`AGENTS.md`](AGENTS.md) is the working guide for coding agents: architecture map, i18n/data/API invariants, known pitfalls, release flow.
 
+### Community tutorials
+
+- 📄 **[AnnaSeed.exe guide (by Echo)](docs/tutorials/annaseed-guide-echo.pdf)** — 5-page Chinese illustrated PDF: no qBittorrent / PBH needed, download links, run as administrator, first-run notice, save path / budget / strategy / scope / limits / concurrency / port, generate recommendations, start seeding, task states, how to quit. [Open in browser](https://ningqifeng2026.github.io/AnnaSeed/tutorials/annaseed-guide-echo.pdf) ｜ [View on GitHub](https://github.com/Ningqifeng2026/AnnaSeed/blob/main/docs/tutorials/annaseed-guide-echo.pdf)
+- Collection notes and how to contribute: [`docs/tutorials/README.md`](docs/tutorials/README.md) (copyright belongs to the author; open an issue for edits or removal).
+
 ---
 
 ## What it actually does
@@ -224,7 +229,7 @@ annaseed/
 │   ├─ test_restart.py    resume after restart
 │   ├─ test_rescue.py     rescue statistics logic (fake seeder changes, no network)
 │   └─ test_port_open.py  positive port-reachability check (local listener + external probe)
-├─ docs/            screenshots + GitHub Pages homepage (index.html, trilingual) + social preview
+├─ docs/            screenshots + GitHub Pages homepage (index.html, trilingual) + social preview + tutorials/ community guides
 ├─ .gitignore
 ├─ LICENSE         MIT
 ├─ CHANGELOG.md

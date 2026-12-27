@@ -105,6 +105,11 @@ AnnaSeed.exe [--no-browser] [--autostart] [--port 8765] [--data-dir D:\AnnaSeed]
 
 [`AGENTS.md`](AGENTS.md) — руководство для агентов-разработчиков: карта архитектуры, инварианты i18n/данных/API, известные подводные камни, процесс релиза.
 
+### Руководства сообщества
+
+- 📄 **[Руководство по AnnaSeed.exe (автор: Echo)](docs/tutorials/annaseed-guide-echo.pdf)** — иллюстрированный PDF на китайском (5 страниц): qBittorrent / PBH не нужны, ссылки на скачивание, запуск от администратора, первое уведомление, путь сохранения / бюджет / стратегия / область / лимиты / одновременность / порт, рекомендации, запуск раздачи, состояния задач, выход. [Открыть в браузере](https://ningqifeng2026.github.io/AnnaSeed/tutorials/annaseed-guide-echo.pdf) ｜ [Посмотреть на GitHub](https://github.com/Ningqifeng2026/AnnaSeed/blob/main/docs/tutorials/annaseed-guide-echo.pdf)
+- Условия сбора и как прислать своё: [`docs/tutorials/README.md`](docs/tutorials/README.md) (авторские права принадлежат автору; для изменений или удаления откройте issue).
+
 ---
 
 ## Что именно он делает
@@ -224,7 +229,7 @@ annaseed/
 │   ├─ test_restart.py    восстановление после перезапуска
 │   ├─ test_rescue.py     логика статистики спасений (поддельные изменения сидов, без сети)
 │   └─ test_port_open.py  положительная проверка доступности порта (локальный слушатель + внешняя проверка)
-├─ docs/            скриншоты + главная страница GitHub Pages (index.html, трёхъязычная) + превью для соцсетей
+├─ docs/            скриншоты + главная страница GitHub Pages (index.html, трёхъязычная) + превью для соцсетей + tutorials/ руководства сообщества
 ├─ .gitignore
 ├─ LICENSE         MIT
 ├─ CHANGELOG.md
