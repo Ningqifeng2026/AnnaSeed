@@ -7,6 +7,7 @@
 - 三份 README 增加「给 AI Agent 的一键落地 Prompt」入口
 - GitHub Pages 主页（`docs/index.html`）新增三语「给 AI Agent 的一键落地 Prompt」区块：可一键复制的迷你 Prompt + 用户版/开发者版/发版版/AGENTS.md 卡片
 - 新增社区教程 [`docs/tutorials/annaseed-guide-echo.pdf`](docs/tutorials/annaseed-guide-echo.pdf)（作者 Echo，5 页中文图文使用教程）+ [`docs/tutorials/README.md`](docs/tutorials/README.md)（收录说明、署名、SHA-256、投稿方式）；主页新增三语「社区教程」区块，三份 README 增加入口
+- README 徽章改为仓库自托管 SVG（`docs/badges/*.svg`，由 `tools/make_badges.py` 生成）：shields.io 的动态 GitHub 徽章（release/downloads/stars）在部分网络下会超时加载失败，只显示破图 + 替代文字；自托管后不再依赖第三方服务
 
 ## v0.4.0 — 2026-12-26
 

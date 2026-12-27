@@ -1,12 +1,12 @@
 # AnnaSeed · Полуавтоматическая оболочка для раздачи (сидирования) торрентов Anna's Archive (сохранение BT / скачивание по magnet и раздача)
 
-[![Release](https://img.shields.io/github/v/release/Ningqifeng2026/AnnaSeed?style=flat-square)](https://github.com/Ningqifeng2026/AnnaSeed/releases)
-[![Downloads](https://img.shields.io/github/downloads/Ningqifeng2026/AnnaSeed/total?style=flat-square)](https://github.com/Ningqifeng2026/AnnaSeed/releases)
-[![License](https://img.shields.io/badge/license-MIT-blue?style=flat-square)](LICENSE)
-[![Platform](https://img.shields.io/badge/platform-Windows%20x64-0078d4?style=flat-square&logo=windows)](https://github.com/Ningqifeng2026/AnnaSeed/releases)
-[![Stars](https://img.shields.io/github/stars/Ningqifeng2026/AnnaSeed?style=flat-square)](https://github.com/Ningqifeng2026/AnnaSeed/stargazers)
-[![Python](https://img.shields.io/badge/python-3.12-3776ab?style=flat-square&logo=python&logoColor=white)](https://www.python.org/)
-[![libtorrent](https://img.shields.io/badge/libtorrent-2.1.3-1f6f43?style=flat-square)](https://www.libtorrent.org/)
+[![Release](docs/badges/release.svg)](https://github.com/Ningqifeng2026/AnnaSeed/releases)
+[![Downloads](docs/badges/downloads.svg)](https://github.com/Ningqifeng2026/AnnaSeed/releases)
+[![License](docs/badges/license.svg)](LICENSE)
+[![Platform](docs/badges/platform.svg)](https://github.com/Ningqifeng2026/AnnaSeed/releases)
+[![Stars](docs/badges/stars.svg)](https://github.com/Ningqifeng2026/AnnaSeed/stargazers)
+[![Python](docs/badges/python.svg)](https://www.python.org/)
+[![libtorrent](docs/badges/libtorrent.svg)](https://www.libtorrent.org/)
 
 [Сайт проекта](https://ningqifeng2026.github.io/AnnaSeed/) ｜ [Releases](https://github.com/Ningqifeng2026/AnnaSeed/releases) ｜ [简体中文](README.md) ｜ [English](README.en.md) ｜ Лицензия [MIT](LICENSE)
 
@@ -229,7 +229,8 @@ annaseed/
 │   ├─ test_restart.py    восстановление после перезапуска
 │   ├─ test_rescue.py     логика статистики спасений (поддельные изменения сидов, без сети)
 │   └─ test_port_open.py  положительная проверка доступности порта (локальный слушатель + внешняя проверка)
-├─ docs/            скриншоты + главная страница GitHub Pages (index.html, трёхъязычная) + превью для соцсетей + tutorials/ руководства сообщества
+├─ docs/            скриншоты + главная страница GitHub Pages (index.html, трёхъязычная) + превью для соцсетей + tutorials/ руководства сообщества + badges/ собственные бейджи
+├─ tools/make_badges.py  генерация docs/badges/*.svg (release/downloads/stars из GitHub API; запускать при релизе)
 ├─ .gitignore
 ├─ LICENSE         MIT
 ├─ CHANGELOG.md

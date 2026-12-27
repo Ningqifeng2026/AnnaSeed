@@ -1,12 +1,12 @@
 # AnnaSeed · Semi-automatic seeding shell for Anna's Archive (BT preservation / magnet download & seed)
 
-[![Release](https://img.shields.io/github/v/release/Ningqifeng2026/AnnaSeed?style=flat-square)](https://github.com/Ningqifeng2026/AnnaSeed/releases)
-[![Downloads](https://img.shields.io/github/downloads/Ningqifeng2026/AnnaSeed/total?style=flat-square)](https://github.com/Ningqifeng2026/AnnaSeed/releases)
-[![License](https://img.shields.io/badge/license-MIT-blue?style=flat-square)](LICENSE)
-[![Platform](https://img.shields.io/badge/platform-Windows%20x64-0078d4?style=flat-square&logo=windows)](https://github.com/Ningqifeng2026/AnnaSeed/releases)
-[![Stars](https://img.shields.io/github/stars/Ningqifeng2026/AnnaSeed?style=flat-square)](https://github.com/Ningqifeng2026/AnnaSeed/stargazers)
-[![Python](https://img.shields.io/badge/python-3.12-3776ab?style=flat-square&logo=python&logoColor=white)](https://www.python.org/)
-[![libtorrent](https://img.shields.io/badge/libtorrent-2.1.3-1f6f43?style=flat-square)](https://www.libtorrent.org/)
+[![Release](docs/badges/release.svg)](https://github.com/Ningqifeng2026/AnnaSeed/releases)
+[![Downloads](docs/badges/downloads.svg)](https://github.com/Ningqifeng2026/AnnaSeed/releases)
+[![License](docs/badges/license.svg)](LICENSE)
+[![Platform](docs/badges/platform.svg)](https://github.com/Ningqifeng2026/AnnaSeed/releases)
+[![Stars](docs/badges/stars.svg)](https://github.com/Ningqifeng2026/AnnaSeed/stargazers)
+[![Python](docs/badges/python.svg)](https://www.python.org/)
+[![libtorrent](docs/badges/libtorrent.svg)](https://www.libtorrent.org/)
 
 [Homepage](https://ningqifeng2026.github.io/AnnaSeed/) ｜ [Releases](https://github.com/Ningqifeng2026/AnnaSeed/releases) ｜ [简体中文](README.md) ｜ [Русский](README.ru.md) ｜ License [MIT](LICENSE)
 
@@ -229,7 +229,8 @@ annaseed/
 │   ├─ test_restart.py    resume after restart
 │   ├─ test_rescue.py     rescue statistics logic (fake seeder changes, no network)
 │   └─ test_port_open.py  positive port-reachability check (local listener + external probe)
-├─ docs/            screenshots + GitHub Pages homepage (index.html, trilingual) + social preview + tutorials/ community guides
+├─ docs/            screenshots + GitHub Pages homepage (index.html, trilingual) + social preview + tutorials/ community guides + badges/ self-hosted badges
+├─ tools/make_badges.py  generate docs/badges/*.svg (release/downloads/stars from the GitHub API; run at release time)
 ├─ .gitignore
 ├─ LICENSE         MIT
 ├─ CHANGELOG.md

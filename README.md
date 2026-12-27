@@ -1,12 +1,12 @@
 # AnnaSeed · Anna's Archive 半自动做种壳（BT 保种 / 磁力下载做种）
 
-[![Release](https://img.shields.io/github/v/release/Ningqifeng2026/AnnaSeed?style=flat-square)](https://github.com/Ningqifeng2026/AnnaSeed/releases)
-[![Downloads](https://img.shields.io/github/downloads/Ningqifeng2026/AnnaSeed/total?style=flat-square)](https://github.com/Ningqifeng2026/AnnaSeed/releases)
-[![License](https://img.shields.io/badge/license-MIT-blue?style=flat-square)](LICENSE)
-[![Platform](https://img.shields.io/badge/platform-Windows%20x64-0078d4?style=flat-square&logo=windows)](https://github.com/Ningqifeng2026/AnnaSeed/releases)
-[![Stars](https://img.shields.io/github/stars/Ningqifeng2026/AnnaSeed?style=flat-square)](https://github.com/Ningqifeng2026/AnnaSeed/stargazers)
-[![Python](https://img.shields.io/badge/python-3.12-3776ab?style=flat-square&logo=python&logoColor=white)](https://www.python.org/)
-[![libtorrent](https://img.shields.io/badge/libtorrent-2.1.3-1f6f43?style=flat-square)](https://www.libtorrent.org/)
+[![Release](docs/badges/release.svg)](https://github.com/Ningqifeng2026/AnnaSeed/releases)
+[![Downloads](docs/badges/downloads.svg)](https://github.com/Ningqifeng2026/AnnaSeed/releases)
+[![License](docs/badges/license.svg)](LICENSE)
+[![Platform](docs/badges/platform.svg)](https://github.com/Ningqifeng2026/AnnaSeed/releases)
+[![Stars](docs/badges/stars.svg)](https://github.com/Ningqifeng2026/AnnaSeed/stargazers)
+[![Python](docs/badges/python.svg)](https://www.python.org/)
+[![libtorrent](docs/badges/libtorrent.svg)](https://www.libtorrent.org/)
 
 [项目主页](https://ningqifeng2026.github.io/AnnaSeed/) ｜ [下载 Releases](https://github.com/Ningqifeng2026/AnnaSeed/releases) ｜ **简体中文** ｜ [English](README.en.md) ｜ [Русский](README.ru.md) ｜ 许可证 [MIT](LICENSE)
 
@@ -250,7 +250,8 @@ annaseed/
 │   ├─ test_restart.py    断点恢复测试
 │   ├─ test_rescue.py     救治统计逻辑（伪造做种者变化，不联网）
 │   └─ test_port_open.py  端口可达性正例验证（本机开临时监听再外部探测）
-├─ docs/           界面截图 + GitHub Pages 主页（index.html，三语）+ 社交预览图 + tutorials/ 社区教程
+├─ docs/           界面截图 + GitHub Pages 主页（index.html，三语）+ 社交预览图 + tutorials/ 社区教程 + badges/ 自托管徽章
+├─ tools/make_badges.py  生成 docs/badges/*.svg（release/downloads/stars 从 GitHub API 读取，发版时运行）
 ├─ .gitignore
 ├─ LICENSE         MIT
 ├─ CHANGELOG.md
