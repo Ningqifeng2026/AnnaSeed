@@ -5,6 +5,7 @@
 - 新增 [`AGENTS.md`](AGENTS.md)：给 AI 编程 Agent 的工作指南（架构地图、i18n/数据/API 不变量、已知坑、HTTP API 速查、发版流程）
 - 新增 [`docs/agent-prompt.md`](docs/agent-prompt.md)：给 AI Agent 的「一键落地」Prompt（用户版 简体中文 / English / Русский + 开发者构建版 + 维护者发版版），在同意须知、选种确认、防火墙/路由器改动处设置人工确认闸门
 - 三份 README 增加「给 AI Agent 的一键落地 Prompt」入口
+- GitHub Pages 主页（`docs/index.html`）新增三语「给 AI Agent 的一键落地 Prompt」区块：可一键复制的迷你 Prompt + 用户版/开发者版/发版版/AGENTS.md 卡片
 
 ## v0.4.0 — 2026-12-26
 
