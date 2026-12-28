@@ -1,12 +1,25 @@
 # -*- mode: python ; coding: utf-8 -*-
+# 同一份 spec 同时用于 Windows（AnnaSeed.exe）和 macOS（AnnaSeed.app）。
+# 注意：不要再用 `pyinstaller app.py` 这种命令行方式打包 —— 它会按命令行参数重写本文件。
+# Windows 打包：.\build.ps1（走本 spec）；macOS 打包：bash build_mac.sh（走本 spec）。
+import sys
 
+is_mac = sys.platform == 'darwin'
+is_win = sys.platform == 'win32'
+
+if is_mac:
+    hidden = ['libtorrent', 'pystray._darwin', 'AppKit', 'Foundation', 'PyObjCTools']
+elif is_win:
+    hidden = ['libtorrent', 'pystray._win32']
+else:
+    hidden = ['libtorrent', 'pystray._xorg']
 
 a = Analysis(
     ['app.py'],
     pathex=[],
     binaries=[],
     datas=[('data', 'data')],
-    hiddenimports=['libtorrent', 'pystray._win32'],
+    hiddenimports=hidden,
     hookspath=[],
     hooksconfig={},
     runtime_hooks=[],
@@ -26,7 +39,7 @@ exe = EXE(
     debug=False,
     bootloader_ignore_signals=False,
     strip=False,
-    upx=True,
+    upx=not is_mac,          # macOS 上不用 UPX（对签名/公证不友好）
     upx_exclude=[],
     runtime_tmpdir=None,
     console=True,
@@ -36,3 +49,19 @@ exe = EXE(
     codesign_identity=None,
     entitlements_file=None,
 )
+
+if is_mac:
+    app = BUNDLE(
+        exe,
+        name='AnnaSeed.app',
+        icon=None,
+        bundle_identifier='com.annaseed.app',
+        info_plist={
+            # 菜单栏小工具：不出现在 Dock
+            'LSUIElement': True,
+            'CFBundleName': 'AnnaSeed',
+            'CFBundleDisplayName': 'AnnaSeed',
+            'NSHighResolutionCapable': True,
+            'NSHumanReadableCopyright': "AnnaSeed - Anna's Archive seeding helper",
+        },
+    )

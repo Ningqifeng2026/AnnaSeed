@@ -1,5 +1,7 @@
 libtorrent>=2.1.3
 pystray>=0.19.5
 pillow>=10.0
+# macOS 托盘（pystray 的 darwin 后端依赖 PyObjC）：
+pyobjc-framework-Cocoa>=10.0; sys_platform == "darwin"
 # 仅打包时需要：
 # pyinstaller>=6.22

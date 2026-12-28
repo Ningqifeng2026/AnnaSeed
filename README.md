@@ -24,7 +24,7 @@
 
 界面、CLI 帮助、日志、报错、数据源提示和文档都支持 **简体中文 / English / Русский**。
 
-- **自动检测（默认）**：`lang` 设置默认 `auto`。启动时依次读取 `ANNASEED_LANG` / `LC_ALL` / `LC_MESSAGES` / `LANG`、Windows 界面语言（`GetUserDefaultUILanguage`）、Python `locale`；中文→`zh`，俄语→`ru`，其它→`en`。
+- **自动检测（默认）**：`lang` 设置默认 `auto`。启动时依次读取 `ANNASEED_LANG` / `LC_ALL` / `LC_MESSAGES` / `LANG`、Windows 界面语言（`GetUserDefaultUILanguage`）、macOS 系统偏好（`AppleLocale` / `AppleLanguages`）、Python `locale`；中文→`zh`，俄语→`ru`，其它→`en`。
 - **界面内切换**：控制台右上角的语言选择框（`auto` / `zh` / `en` / `ru`），保存后页面自动以新语言重载，写入 `settings.json` 的 `"lang"`。
 - **不改设置强制指定语言**：设置环境变量 `ANNASEED_LANG=en`（或 `ru` / `zh`），同时影响 `--help` 和 CLI 提示。
 - 数据来源（内置基线 / 本地缓存 / 在线刷新）、警告、策略/范围/危险等级名称和任务状态都由服务端按当前语言渲染，切换语言不会重新下载数据。
@@ -41,7 +41,7 @@
 
 关闭方式：点右上角「退出程序」或系统托盘图标右键「退出 AnnaSeed」（都会先保存断点再停引擎）。直接关掉黑色控制台窗口也能退出，但最多会丢掉最近 60 秒的断点（下次启动会重新校验已下载的部分）。
 
-浏览器关掉后程序仍在托盘里跑（正常现象）；再次双击 exe 不会开第二个实例，而是直接打开已经在跑的那个控制台（Windows 命名互斥锁 + `runtime.json`）。
+浏览器关掉后程序仍在托盘里跑（正常现象）；再次双击 exe 不会开第二个实例，而是直接打开已经在跑的那个控制台（Windows 命名互斥锁 / macOS 文件锁 `flock` + `runtime.json`）。
 
 ### 命令行参数
 
@@ -49,9 +49,9 @@
 AnnaSeed.exe [--no-browser] [--autostart] [--port 8765] [--data-dir D:\AnnaSeed] [--version]
 ```
 
-- `--autostart`：开机自启模式（不自动打开浏览器；可在页面上勾选「开机自启」，写入 `HKCU\...\Run`）
+- `--autostart`：开机自启模式（不自动打开浏览器；可在页面上勾选「开机自启」，Windows 写入 `HKCU\...\Run`，macOS 写入 `~/Library/LaunchAgents/com.annaseed.launcher.plist`，下次登录生效）
 - `--port`：指定控制台端口（默认 0 = 随机）
-- `--data-dir`：数据目录（默认 `%LOCALAPPDATA%\AnnaSeed`）
+- `--data-dir`：数据目录（默认 `%LOCALAPPDATA%\AnnaSeed`；macOS 为 `~/Library/Application Support/AnnaSeed`）
 - `--version`：打印版本号
 - 帮助文本与 CLI 提示会跟随系统语言（或 `ANNASEED_LANG`）显示中文 / English / Русский
 
@@ -89,7 +89,7 @@ It recommends **endangered torrents (1–5 seeders)**, lets you confirm, downloa
 - Bundled ATor baseline + 11 mirrors, including the Chinese saveanna.org endpoint: a fresh installation remains usable when public hosts are blocked
 - Optional qBittorrent WebUI API v2 for PeerBanHelper: ban peers, sync torrents, add/remove trackers, set limits
 - UI, CLI, logs and errors in **简体中文 / English / Русский** (auto-detected, switchable in the header or via `ANNASEED_LANG`)
-- Pure local: no telemetry, console binds `127.0.0.1` only · Windows x64 · Python 3.12 + libtorrent 2.1.3 · MIT
+- Pure local: no telemetry, console binds `127.0.0.1` only · Windows x64 · macOS (源码运行 / `build_mac.sh` 打包) · Python 3.12 + libtorrent 2.1.3 · MIT
 
 **Download**: [Releases](https://github.com/Ningqifeng2026/AnnaSeed/releases) → `AnnaSeed.exe` → run → accept the consent notice → *生成推荐列表* → *开始做种选中项*.
 
@@ -119,7 +119,7 @@ Full documentation: [README.en.md](README.en.md) (English) · [README.ru.md](REA
 
 1. **系统托盘 + 单实例互斥锁**
    - 托盘图标（左键 = 打开控制台；右键 = 打开控制台 / 退出 AnnaSeed）；`pystray` 不可用时自动跳过、不影响运行。
-   - 同一个数据目录只允许一个实例：重复双击 exe 会打印“已经在运行”并自动打开已在跑的那个控制台页面（互斥锁 = Windows 命名 Mutex，键 = 数据目录哈希；正在跑的实例把地址写在 `<data-dir>\runtime.json`）。
+   - 同一个数据目录只允许一个实例：重复双击 exe 会打印“已经在运行”并自动打开已在跑的那个控制台页面（Windows 命名 Mutex / macOS `flock` 文件锁，键 = 数据目录哈希；正在跑的实例把地址写在 `<data-dir>\runtime.json`）。
 2. **一键测试端口可达性**（网络状态卡片右上角按钮）
    - 公网 IP：`api.ipify.org` → `ipv4.icanhazip.com` → `ifconfig.me/ip` → `api.ip.sb/ip` → `ipinfo.io/ip` → `myip.ipip.net` → `ip.3322.net` 依次兜底
    - 外部探测：check-host.net 的公开 `check-tcp` 接口，从 4 个外部节点 TCP 连 `<公网IP>:<BT监听端口>` → 显示 可达/不可达 + 每个节点结果 + 排查步骤
@@ -197,7 +197,7 @@ AnnaSeed 没有直接调用 qBittorrent，但内置了 **qBittorrent WebUI API v
 
 > 安全提醒：默认仅监听回环地址。开启局域网访问前务必修改默认密码，并确保防火墙只允许可信设备访问兼容端口。
 
-### 状态文件的落点（`%LOCALAPPDATA%\AnnaSeed\`）
+### 状态文件的落点（Windows `%LOCALAPPDATA%\AnnaSeed\`；macOS `~/Library/Application Support/AnnaSeed/`）
 
 | 文件 | 内容 |
 |---|---|
@@ -227,6 +227,26 @@ python -m PyInstaller --noconfirm --clean --onefile --console --name AnnaSeed --
 - `libtorrent` 是单文件 `.pyd`，PyInstaller 默认能带上；若改版本后启动报 `ModuleNotFoundError: libtorrent`，加 `--collect-all libtorrent`。
 - `tkinter` 用于“浏览…”文件夹对话框（PyInstaller 会自动带 tcl/tk）。
 
+### macOS
+
+```bash
+# 环境：macOS 12+ + Python 3.12（python.org 安装包或 Homebrew）+ Xcode Command Line Tools
+pip install -r requirements.txt      # macOS 会自动装 pyobjc-framework-Cocoa（pystray 的菜单栏后端依赖）
+python3 app.py                       # 直接跑：菜单栏出现托盘图标，浏览器打开控制台
+
+# 打 .app（必须在 Mac 上执行；PyInstaller 不支持交叉编译）
+bash build_mac.sh                    # 产物：dist/AnnaSeed.app + dist/AnnaSeed-macOS-<arch>.zip
+```
+
+macOS 适配要点：
+- 数据目录 `~/Library/Application Support/AnnaSeed/`；开机自启写 `~/Library/LaunchAgents/com.annaseed.launcher.plist`（下次登录生效）。
+- 单实例用数据目录下的 `annaseed.lock` + `flock`（进程退出/崩溃时内核自动释放）。
+- 托盘：pystray 的 macOS 后端要求 `icon.run()` 在主线程，因此 tick 循环放后台线程；菜单栏图标即托盘，无 Dock 图标（`LSUIElement`）。
+- 文件夹选择框走 `osascript` 的原生 `choose folder`（Tk 在 macOS 上必须在主线程创建窗口，请求线程里调会崩）。
+- 未签名 / 未公证：首次打开请右键 `AnnaSeed.app` → 打开，或 `xattr -cr /Applications/AnnaSeed.app`；若提示「已损坏」，`xattr -dr com.apple.quarantine AnnaSeed.app`。
+- Intel（x86_64）与 Apple Silicon（arm64）要各打各的，产物不通用。
+- 也可用 GitHub Actions 的 `build-macos` 工作流在云端 macOS 上打包（Actions → build-macos → Run workflow，产物在 Artifacts 里）。
+
 ### 目录结构
 
 ```
@@ -249,13 +269,16 @@ annaseed/
 │   ├─ test_api.py        对运行中的控制台走一遍 同意→设置→推荐→开始→移除
 │   ├─ test_restart.py    断点恢复测试
 │   ├─ test_rescue.py     救治统计逻辑（伪造做种者变化，不联网）
+│   ├─ test_platform.py   macOS / Windows / Linux 适配（数据目录、自启 plist、文件锁、osascript，离线）
 │   └─ test_port_open.py  端口可达性正例验证（本机开临时监听再外部探测）
 ├─ docs/           界面截图 + GitHub Pages 主页（index.html，三语）+ 社交预览图 + tutorials/ 社区教程 + badges/ 自托管徽章
 ├─ tools/make_badges.py  生成 docs/badges/*.svg（release/downloads/stars 从 GitHub API 读取，发版时运行）
+├─ .github/workflows/build-macos.yml  macOS 云端打包（手动触发或推 v* 标签）
 ├─ .gitignore
 ├─ LICENSE         MIT
 ├─ CHANGELOG.md
-├─ build.ps1
+├─ build.ps1       Windows 打包脚本
+├─ build_mac.sh    macOS 打包脚本（产出 AnnaSeed.app）
 ├─ requirements.txt
 ├─ README.md / README.en.md / README.ru.md
 ```
@@ -298,7 +321,8 @@ python tests/test_restart.py http://127.0.0.1:8765 phase1   # 再 phase2
 - PBH 兼容层已按 qBittorrent WebUI API v2 契约做接口与打包 exe 冒烟测试，但尚未在真实 PBH 图形界面里完成端到端连接测试。
 - **端口自检的“可达”正向结果没在真实环境观测到**：本机在 NAT 后，`test_port_open.py` 开临时监听后外部节点也连不进（超时）。代码路径（0/4 不可达）已实测；check-host 返回可达时的展示逻辑仅做代码走查。
 - 入站连接计数依赖 `incoming_connection_alert`；同样还没在“公网可达”的环境下确认计数会涨。
-- 单实例互斥锁只在 Windows 生效（非 Windows 环境直接跳过）；托盘在无桌面会话（服务）环境下不会显示图标。
+- 单实例锁：Windows 用命名互斥锁、macOS 用 `flock` 文件锁；Linux 未专门验证。托盘在无桌面会话（服务）环境下不会显示图标。
+- **macOS 尚未在真机上跑过**：代码已按 macOS 行为适配（`Application Support` 数据目录、LaunchAgent 自启、`flock` 单实例、主线程托盘、`osascript` 文件夹选择框），并用离线测试覆盖（`tests/test_platform.py`），但没有 Mac 真机 / 打包后的 `.app` 实测；首次在 Mac 上运行请留意菜单栏图标、自启与 Gatekeeper 提示。
 - 浏览器关闭后 exe 仍在跑（正常现象，用托盘图标或右上角「退出程序」退出）。
 - 并发下载数 = 2 时，个别只剩 1–2 个做种者的种子可能卡在 99.x%（源本身就没上线），这时它不会超时（元数据已拿到），需要你自己决定是否移除。
 - 「救治记录」依赖 ATor 数据每 2 小时刷新一次；数据里的 `live_seeders` 统计口径是抓取时点的 tracker/DHT 观测，可能与我们本机实际看到的略有出入。
@@ -324,6 +348,9 @@ AnnaSeed 是专门给 Anna's Archive 做种项目（ATor）做的“推荐 → �
 **端口测试显示不可达 / 一直 0 个入站连接怎么办？**
 多半是双重 NAT 或防火墙：在路由器把 BT 监听端口（默认 6881，TCP+UDP）映射到本机，或确认 UPnP/NAT-PMP 已开启；页面「网络状态」卡片会显示 UPnP 状态和入站计数。
 
+**支持 macOS 吗？**
+代码已适配 macOS：数据目录在 `~/Library/Application Support/AnnaSeed/`，开机自启写 `~/Library/LaunchAgents/com.annaseed.launcher.plist`，托盘跑在菜单栏（主线程），文件夹选择框走 `osascript` 原生对话框，单实例用 `flock`。暂无预编译的 `.app`：在 Mac 上 `pip install -r requirements.txt && python3 app.py` 直接跑，或 `bash build_mac.sh` 打 `dist/AnnaSeed.app`（未签名，首次打开需右键 → 打开，或 `xattr -cr AnnaSeed.app`）。尚未在 Mac 真机实测，详见「已知限制」。
+
 **网络完全不通 / GitHub 和 jsDelivr 都被墙，还能用吗？**
 可以。v0.3.0 起 exe 内置完整 ATor 基线，首次启动即使空缓存也能生成推荐；联网后再自动刷新。若想完全手动更新，也可以把 `swarm_triage.json` 放到数据目录的 `cache/` 子目录再启动。
 
@@ -332,6 +359,7 @@ AnnaSeed 是专门给 Anna's Archive 做种项目（ATor）做的“推荐 → �
 
 **怎么彻底卸载？**
 删除 exe 和 `%LOCALAPPDATA%\AnnaSeed`（数据、断点、缓存都在这里），如勾选过开机自启再去「任务管理器 → 启动」或注册表 `HKCU\...\Run` 删掉 `AnnaSeed` 项。
+macOS：删除 `AnnaSeed.app` 和 `~/Library/Application Support/AnnaSeed`；如勾选过开机自启，删除 `~/Library/LaunchAgents/com.annaseed.launcher.plist`。
 
 **怎么切换界面语言？**
 控制台右上角的语言选择框（auto / 中文 / English / Русский）。`auto` 跟随系统语言（中文→zh，俄语→ru，其它→en）。想对 CLI 和程序强制指定语言，设置环境变量 `ANNASEED_LANG=en`（或 `ru`、`zh`）。

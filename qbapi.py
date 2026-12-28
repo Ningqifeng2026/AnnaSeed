@@ -26,7 +26,9 @@ from __future__ import annotations
 
 import ipaddress
 import json
+import os
 import secrets
+import sys
 import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -366,7 +368,7 @@ class QBHandler(BaseHTTPRequestHandler):
             "boost": "1.83.0",
             "libtorrent": str(lt.version),
             "openssl": "3.0.0",
-            "platform": "Windows",
+            "platform": "macOS" if sys.platform == "darwin" else ("Windows" if os.name == "nt" else "Linux"),
             "qt": "6.5.0",
             "zlib": "1.2.13",
         })

@@ -686,8 +686,37 @@ def render_html(lang="zh"):
     return html
 
 
+def _pick_directory_mac(initial="", lang="zh"):
+    """macOS 原生「选取文件夹」对话框：走 osascript，不开 Tk。
+
+    Tk 在 macOS 上必须在主线程创建窗口，而这里是在 HTTP 请求线程里调用的（会崩 / 卡死），
+    所以改用 AppleScript 的 choose folder —— 对话框由 osascript 子进程弹出，任意线程可调。
+    用户取消时 osascript 返回非 0，按「没选」处理。
+    """
+    title = i18n.t(lang, "ui.dialog.pickdir")
+
+    def _q(s):
+        return str(s).replace("\\", "\\\\").replace('"', '\\"')
+
+    start = initial if initial and os.path.isdir(initial) else os.path.expanduser("~")
+    script = ('POSIX path of (choose folder with prompt "%s" default location (POSIX file "%s"))'
+              % (_q(title), _q(start)))
+    try:
+        r = subprocess.run(["osascript", "-e", script], capture_output=True, text=True, timeout=600)
+    except Exception:  # noqa: BLE001
+        return ""
+    if r.returncode != 0:
+        return ""
+    p = (r.stdout or "").strip()
+    if not p:
+        return ""
+    return os.path.normpath(p.rstrip("/") or "/")
+
+
 def pick_directory(initial="", lang="zh"):
-    """原生文件夹选择框（Windows 下在请求线程里临时建一个 Tk）。"""
+    """原生文件夹选择框（Windows / Linux 下在请求线程里临时建一个 Tk；macOS 用 osascript）。"""
+    if sys.platform == "darwin":
+        return _pick_directory_mac(initial, lang)
     try:
         import tkinter as tk
         from tkinter import filedialog

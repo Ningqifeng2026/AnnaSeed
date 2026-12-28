@@ -30,13 +30,22 @@ _DANGER_RANK = {"dead": 0, "critical": 1, "endangered": 2, "healthy": 3}
 VERSION = "0.4.0"
 APP_NAME = "AnnaSeed"
 RUN_KEY = r"Software\Microsoft\Windows\CurrentVersion\Run"
+IS_WINDOWS = os.name == "nt"
+IS_MAC = sys.platform == "darwin"
+LAUNCH_AGENT_LABEL = "com.annaseed.launcher"
 
 DL_STATES = ("downloading_metadata", "checking_files", "checking_resume_data",
              "queued_for_checking", "allocating", "downloading", "finished")
 
 
 def default_data_dir():
-    base = os.environ.get("LOCALAPPDATA") or str(Path.home())
+    """各平台默认数据目录：macOS 用 Application Support，Windows 用 LOCALAPPDATA，其余用 XDG。"""
+    if IS_MAC:
+        return os.path.join(str(Path.home()), "Library", "Application Support", APP_NAME)
+    if IS_WINDOWS:
+        base = os.environ.get("LOCALAPPDATA") or str(Path.home())
+        return os.path.join(base, APP_NAME)
+    base = os.environ.get("XDG_DATA_HOME") or os.path.join(str(Path.home()), ".local", "share")
     return os.path.join(base, APP_NAME)
 
 
@@ -93,6 +102,7 @@ DEFAULTS = {
 
 # ------------------------------------------------------------------ single instance
 _mutex_handle = None
+_lock_fd = None
 
 
 def _mutex_name(data_dir):
@@ -100,11 +110,8 @@ def _mutex_name(data_dir):
     return "Local\\AnnaSeed-%s" % h
 
 
-def acquire_single_instance(data_dir):
-    """拿命名互斥锁。返回 True = 本进程是唯一实例；False = 已经有一个实例在跑。"""
+def _acquire_windows_mutex(data_dir):
     global _mutex_handle
-    if os.name != "nt":
-        return True
     try:
         import ctypes
         k32 = ctypes.WinDLL("kernel32", use_last_error=True)
@@ -119,6 +126,39 @@ def acquire_single_instance(data_dir):
         return True
     except Exception:  # noqa: BLE001
         return True
+
+
+def _acquire_file_lock(data_dir):
+    """POSIX（macOS / Linux）：对数据目录下的 annaseed.lock 加 flock 独占非阻塞锁。
+
+    锁随文件描述符存活，进程退出（含崩溃）时内核自动释放，不会留下「僵尸锁」。
+    """
+    global _lock_fd
+    try:
+        import fcntl
+        os.makedirs(data_dir, exist_ok=True)
+        fd = os.open(os.path.join(data_dir, "annaseed.lock"), os.O_CREAT | os.O_RDWR, 0o644)
+        try:
+            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError:
+            os.close(fd)
+            return False
+        try:
+            os.ftruncate(fd, 0)
+            os.write(fd, str(os.getpid()).encode("ascii"))
+        except OSError:
+            pass
+        _lock_fd = fd
+        return True
+    except Exception:  # noqa: BLE001
+        return True
+
+
+def acquire_single_instance(data_dir):
+    """拿单实例锁。返回 True = 本进程是唯一实例；False = 已经有一个实例在跑。"""
+    if IS_WINDOWS:
+        return _acquire_windows_mutex(data_dir)
+    return _acquire_file_lock(data_dir)
 
 
 def runtime_path(data_dir):
@@ -147,14 +187,37 @@ def clear_runtime(data_dir):
 
 
 # --------------------------------------------------------------------- autostart
-def autostart_command():
+def autostart_argv():
+    """开机自启要执行的命令行（参数列表，不经过 shell）。"""
     if getattr(sys, "frozen", False):
-        return '"%s" --autostart' % sys.executable
-    return '"%s" "%s" --autostart' % (sys.executable, os.path.abspath(sys.argv[0]))
+        return [sys.executable, "--autostart"]
+    return [sys.executable, os.path.abspath(sys.argv[0]), "--autostart"]
+
+
+def autostart_command():
+    """Windows Run 键用的命令行字符串（每个参数都带引号）。"""
+    return " ".join('"%s"' % a for a in autostart_argv())
+
+
+def _mac_plist_path():
+    return os.path.join(str(Path.home()), "Library", "LaunchAgents", LAUNCH_AGENT_LABEL + ".plist")
+
+
+def _mac_plist_bytes():
+    """macOS LaunchAgent plist：登录时由 launchd 拉起一次，带 --autostart（不弹浏览器）。"""
+    import plistlib
+    return plistlib.dumps({
+        "Label": LAUNCH_AGENT_LABEL,
+        "ProgramArguments": autostart_argv(),
+        "RunAtLoad": True,
+        "LimitLoadToSessionType": "Aqua",
+    }, fmt=plistlib.FMT_XML, sort_keys=False)
 
 
 def autostart_enabled():
-    if os.name != "nt":
+    if IS_MAC:
+        return os.path.exists(_mac_plist_path())
+    if not IS_WINDOWS:
         return False
     try:
         import winreg
@@ -165,8 +228,32 @@ def autostart_enabled():
         return False
 
 
+def _set_autostart_mac(enable):
+    """写 / 删 ~/Library/LaunchAgents/<label>.plist，下次登录生效。
+
+    故意不调用 launchctl bootstrap / bootout：bootout 会把正在运行的同一个 job 一起杀掉，
+    而用户常常正是在「本次由自启拉起来」的实例里关闭自启。launchd 每次登录都会扫描
+    ~/Library/LaunchAgents，所以写文件 / 删文件就是标准做法。
+    """
+    path = _mac_plist_path()
+    try:
+        if enable:
+            os.makedirs(os.path.dirname(path), exist_ok=True)
+            _atomic_write(path, _mac_plist_bytes())
+            return True
+        try:
+            os.remove(path)
+        except FileNotFoundError:
+            pass
+        return True
+    except OSError:
+        return False
+
+
 def set_autostart(enable):
-    if os.name != "nt":
+    if IS_MAC:
+        return _set_autostart_mac(enable)
+    if not IS_WINDOWS:
         return False
     try:
         import winreg
@@ -886,7 +973,7 @@ def main(argv=None):
     ap.add_argument("--no-browser", action="store_true", help=ct("cli.no_browser"))
     ap.add_argument("--autostart", action="store_true", help=ct("cli.autostart"))
     ap.add_argument("--port", type=int, default=0, help=ct("cli.port"))
-    ap.add_argument("--data-dir", default=None, help=ct("cli.data_dir").replace("%", "%%"))
+    ap.add_argument("--data-dir", default=None, help=ct("cli.data_dir", path=default_data_dir()).replace("%", "%%"))
     ap.add_argument("--version", action="store_true")
     args = ap.parse_args(argv)
     if args.version:
@@ -922,10 +1009,6 @@ def main(argv=None):
     write_runtime(data_dir, url, port)
     app.log(app.tr("app.log.console_url", url=url))
     app.reconfigure_pbh()
-    try:
-        tray_mod.start_tray(app, url)
-    except Exception as e:  # noqa: BLE001
-        app.log(app.tr("app.log.tray_exception", err=e))
 
     if not (args.no_browser or args.autostart):
         try:
@@ -933,12 +1016,39 @@ def main(argv=None):
         except Exception:  # noqa: BLE001
             pass
 
+    def _loop():
+        try:
+            while not app.stop_event.is_set():
+                app.tick()
+                app.stop_event.wait(1.0)
+        except KeyboardInterrupt:
+            pass
+
     try:
-        while not app.stop_event.is_set():
-            app.tick()
-            app.stop_event.wait(1.0)
-    except KeyboardInterrupt:
-        pass
+        if IS_MAC:
+            # macOS：pystray 的 NSStatusItem 必须在主线程跑 run()（run_detached 在 macOS 不支持），
+            # 所以把 tick 循环放后台线程，主线程留给托盘事件循环。
+            worker = threading.Thread(target=_loop, daemon=True, name="annaseed-loop")
+            worker.start()
+            ran = False
+            try:
+                ran = tray_mod.run_tray_main(app, url)
+            except Exception as e:  # noqa: BLE001
+                app.log(app.tr("app.log.tray_exception", err=e))
+            if not ran:
+                # 托盘不可用：退回「主线程等退出信号」，Ctrl+C / 控制台里的退出按钮都能结束
+                try:
+                    while not app.stop_event.wait(1.0):
+                        pass
+                except KeyboardInterrupt:
+                    pass
+            worker.join(timeout=15)
+        else:
+            try:
+                tray_mod.start_tray(app, url)
+            except Exception as e:  # noqa: BLE001
+                app.log(app.tr("app.log.tray_exception", err=e))
+            _loop()
     finally:
         print("")
         tray_mod.stop_tray(app.tray_icon)

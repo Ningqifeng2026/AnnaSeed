@@ -1,5 +1,20 @@
 # 更新日志 / Changelog
 
+## Unreleased — macOS 适配
+
+- **macOS 适配**（Windows 行为不变）：
+  - 数据目录：macOS 用 `~/Library/Application Support/AnnaSeed`（Windows 仍为 `%LOCALAPPDATA%\AnnaSeed`，Linux 用 `$XDG_DATA_HOME` / `~/.local/share`）
+  - 开机自启：macOS 写/删 `~/Library/LaunchAgents/com.annaseed.launcher.plist`（LaunchAgent，`RunAtLoad`，下次登录生效）；Windows 仍写 `HKCU\...\Run`
+  - 单实例：macOS 用数据目录下 `annaseed.lock` + `flock`（进程退出/崩溃时内核自动释放）；Windows 仍用命名 Mutex
+  - 托盘：macOS 上 pystray 必须在主线程 `run()`，`main()` 把 tick 循环放后台线程、主线程跑菜单栏托盘（`run_tray_main`）；菜单栏图标、无 Dock 图标
+  - 文件夹选择框：macOS 改用 `osascript` 原生 `choose folder`（Tk 在 macOS 上只能主线程建窗，请求线程里会崩）
+  - 系统语言检测：macOS 读 `defaults read -g AppleLocale / AppleLanguages`（Finder / launchd 启动的进程没有 `LANG`）
+  - `--data-dir` 帮助文案改为按平台显示（`{path}` 占位符）
+  - PBH 兼容层 `app/buildInfo` 的 `platform` 字段按平台返回 `macOS` / `Windows` / `Linux`
+- 打包：新增 `build_mac.sh`（PyInstaller → `dist/AnnaSeed.app` + `AnnaSeed-macOS-<arch>.zip`，ad-hoc 签名 + 去隔离属性）、`AnnaSeed.spec` 改为跨平台（macOS 生成 `BUNDLE`、`LSUIElement`，按平台选 `pystray._darwin/_win32/_xorg`）、`.github/workflows/build-macos.yml` 云端 macOS 打包；`requirements.txt` 增加 `pyobjc-framework-Cocoa`（仅 darwin）
+- 测试：新增 `tests/test_platform.py`（数据目录、LaunchAgent plist、文件锁、osascript 转义、macOS 语言检测，全部离线）
+- 文档：三份 README 增加 macOS 章节 / 卸载 / FAQ；已知限制注明「macOS 尚未在真机验证」
+
 ## Unreleased (docs)
 
 - 新增 [`AGENTS.md`](AGENTS.md)：给 AI 编程 Agent 的工作指南（架构地图、i18n/数据/API 不变量、已知坑、HTTP API 速查、发版流程）

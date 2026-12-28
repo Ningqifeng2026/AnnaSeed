@@ -24,7 +24,7 @@ No qBittorrent is bundled or required: the BT core is `libtorrent` (BSD-3) compi
 
 The app UI, CLI help, logs, error messages, data-source notices and the project docs are available in **简体中文 / English / Русский**.
 
-- **Auto detection (default)**: the `lang` setting defaults to `auto`. On startup AnnaSeed reads `ANNASEED_LANG` / `LC_ALL` / `LC_MESSAGES` / `LANG`, then the Windows UI language (`GetUserDefaultUILanguage`), then the Python `locale`. Chinese → `zh`, Russian → `ru`, anything else → `en`.
+- **Auto detection (default)**: the `lang` setting defaults to `auto`. On startup AnnaSeed reads `ANNASEED_LANG` / `LC_ALL` / `LC_MESSAGES` / `LANG`, then the Windows UI language (`GetUserDefaultUILanguage`), then macOS preferences (`AppleLocale` / `AppleLanguages`), then the Python `locale`. Chinese → `zh`, Russian → `ru`, anything else → `en`.
 - **In-app switch**: the language selector in the console header (`auto` / `zh` / `en` / `ru`); saving reloads the page in the new language. Setting changes are stored in `settings.json` (`"lang"`).
 - **Force a language without touching settings**: set `ANNASEED_LANG=en` (or `ru` / `zh`) — also affects `--help` output and CLI messages.
 - Data-source labels (`Built-in baseline` / `Local cache` / `Online refresh`), warnings, strategy/scope/danger names and torrent states are all re-rendered server-side, so switching language does not re-download anything.
@@ -41,7 +41,7 @@ The app UI, CLI help, logs, error messages, data-source notices and the project 
 
 To quit: “Quit” at the top right or tray icon → right click → “Quit AnnaSeed” (both save resume data before stopping the engine). Closing the black console window also exits, but may lose up to the last 60 seconds of resume data (rechecked on next start).
 
-Closing the browser leaves the app running in the tray (expected). Launching the exe again does not open a second instance; it opens the console of the running one (Windows named mutex + `runtime.json`).
+Closing the browser leaves the app running in the tray (expected). Launching the exe again does not open a second instance; it opens the console of the running one (Windows named mutex / macOS `flock` file lock + `runtime.json`).
 
 ### Command line
 
@@ -49,9 +49,9 @@ Closing the browser leaves the app running in the tray (expected). Launching the
 AnnaSeed.exe [--no-browser] [--autostart] [--port 8765] [--data-dir D:\AnnaSeed] [--version]
 ```
 
-- `--autostart`: autostart mode (does not open the browser; the “Start with Windows” checkbox on the page writes to `HKCU\...\Run`)
+- `--autostart`: autostart mode (does not open the browser; the “Start at login” checkbox on the page writes to `HKCU\...\Run` on Windows, `~/Library/LaunchAgents/com.annaseed.launcher.plist` on macOS, effective at next login)
 - `--port`: console port (default 0 = random)
-- `--data-dir`: data directory (default `%LOCALAPPDATA%\AnnaSeed`)
+- `--data-dir`: data directory (default `%LOCALAPPDATA%\AnnaSeed`; on macOS `~/Library/Application Support/AnnaSeed`)
 - `--version`: print the version
 
 ### One-click landing prompt for AI agents
@@ -98,7 +98,7 @@ Don't want to click through it yourself? Copy a prompt from [`docs/agent-prompt.
 
 1. **System tray + single-instance mutex**
    - Tray icon (left click = open console; right click = open console / quit AnnaSeed); skipped automatically if `pystray` is unavailable.
-   - Only one instance per data directory: launching the exe again prints “already running” and opens the console of the running instance (Windows named Mutex keyed by a hash of the data dir; the running instance writes its URL to `<data-dir>\runtime.json`).
+   - Only one instance per data directory: launching the exe again prints “already running” and opens the console of the running instance (Windows named Mutex / macOS `flock` on `<data-dir>/annaseed.lock`; the running instance writes its URL to `<data-dir>/runtime.json`).
 2. **One-click port reachability self-test** (button at the top-right of the network card)
    - Public IP: `api.ipify.org` → `ipv4.icanhazip.com` → `ifconfig.me/ip` → `api.ip.sb/ip` → `ipinfo.io/ip` → `myip.ipip.net` → `ip.3322.net`
    - External probe: check-host.net public `check-tcp` API, 4 external nodes TCP-connect to `<public IP>:<BT listen port>` → shows reachable/unreachable + per-node result + troubleshooting steps
@@ -176,7 +176,7 @@ AnnaSeed does not call qBittorrent, but ships a **qBittorrent WebUI API v2 compa
 
 > Security note: loopback only by default. Before enabling LAN access, change the default password and make sure the firewall only allows trusted devices to reach the port.
 
-### State files (`%LOCALAPPDATA%\AnnaSeed\`)
+### State files (`%LOCALAPPDATA%\AnnaSeed\`; on macOS `~/Library/Application Support/AnnaSeed/`)
 
 | file | contents |
 |---|---|
@@ -206,6 +206,26 @@ Build notes:
 - `libtorrent` is a single `.pyd`, picked up by PyInstaller automatically; if a version change gives `ModuleNotFoundError: libtorrent`, add `--collect-all libtorrent`.
 - `tkinter` is used for the “Browse…” folder dialog (PyInstaller bundles tcl/tk automatically).
 
+### macOS
+
+```bash
+# Requirements: macOS 12+ with Python 3.12 (python.org installer or Homebrew) + Xcode Command Line Tools
+pip install -r requirements.txt      # pulls pyobjc-framework-Cocoa automatically (pystray's menu-bar backend)
+python3 app.py                       # run directly: a menu-bar tray icon appears and the browser opens the console
+
+# Build the .app (must run on a Mac; PyInstaller cannot cross-compile)
+bash build_mac.sh                    # outputs dist/AnnaSeed.app + dist/AnnaSeed-macOS-<arch>.zip
+```
+
+macOS notes:
+- Data dir is `~/Library/Application Support/AnnaSeed/`; autostart writes `~/Library/LaunchAgents/com.annaseed.launcher.plist` (effective at next login).
+- Single instance uses `annaseed.lock` in the data dir with `flock` (released by the kernel on exit/crash).
+- Tray: pystray's macOS backend requires `icon.run()` on the main thread, so the tick loop runs in a background thread; the menu-bar icon is the tray and there is no Dock icon (`LSUIElement`).
+- The folder picker uses `osascript`'s native `choose folder` (Tk must create windows on the main thread on macOS and would crash from the request thread).
+- Unsigned / not notarized: first launch via right-click `AnnaSeed.app` → Open, or `xattr -cr /Applications/AnnaSeed.app`; if macOS says it is “damaged”, run `xattr -dr com.apple.quarantine AnnaSeed.app`.
+- Intel (x86_64) and Apple Silicon (arm64) builds are separate; one build does not run on the other architecture.
+- You can also build in the cloud with the `build-macos` GitHub Actions workflow (Actions → build-macos → Run workflow; the zip lands in Artifacts).
+
 ### Layout
 
 ```
@@ -228,13 +248,16 @@ annaseed/
 │   ├─ test_api.py        end-to-end against a running console: consent→settings→recommend→start→remove
 │   ├─ test_restart.py    resume after restart
 │   ├─ test_rescue.py     rescue statistics logic (fake seeder changes, no network)
+│   ├─ test_platform.py   macOS / Windows / Linux adaptation (data dir, autostart plist, file lock, osascript; offline)
 │   └─ test_port_open.py  positive port-reachability check (local listener + external probe)
 ├─ docs/            screenshots + GitHub Pages homepage (index.html, trilingual) + social preview + tutorials/ community guides + badges/ self-hosted badges
 ├─ tools/make_badges.py  generate docs/badges/*.svg (release/downloads/stars from the GitHub API; run at release time)
+├─ .github/workflows/build-macos.yml  cloud macOS build (manual or on v* tags)
 ├─ .gitignore
 ├─ LICENSE         MIT
 ├─ CHANGELOG.md
-├─ build.ps1
+├─ build.ps1       Windows build script
+├─ build_mac.sh    macOS build script (produces AnnaSeed.app)
 ├─ requirements.txt
 ├─ README.md / README.en.md / README.ru.md
 ```
@@ -270,12 +293,13 @@ python tests/test_restart.py http://127.0.0.1:8765 phase1   # then phase2
 - The PBH compatibility layer passed API and packaged-exe smoke tests against the qBittorrent WebUI API v2 contract, but has not been tested end-to-end inside the real PBH GUI.
 - **The positive “reachable” port result was never observed in a real environment**: this machine is behind NAT, and `test_port_open.py` timed out from external nodes even with a local listener. The code path (0/4 unreachable) is tested; the reachable display logic was only code-reviewed.
 - Inbound connection counting relies on `incoming_connection_alert` and has not been confirmed to increase in a publicly reachable environment.
-- The single-instance mutex is Windows-only (skipped elsewhere); the tray icon does not appear in non-desktop sessions (services).
+- Single-instance lock: Windows named mutex, macOS `flock`; Linux is not specifically verified. The tray icon does not appear in non-desktop sessions (services).
+- **macOS has not been run on a real Mac yet**: the code is adapted to macOS behaviour (`Application Support` data dir, LaunchAgent autostart, `flock` single instance, main-thread tray, `osascript` folder picker) and covered by offline tests (`tests/test_platform.py`), but there has been no on-device / packaged `.app` verification. On first launch on a Mac, watch the menu-bar icon, autostart and the Gatekeeper prompt.
 - Closing the browser leaves the exe running (expected; quit via tray or the top-right button).
 - With 2 concurrent downloads, a torrent with only 1–2 seeders may stall at 99.x% (the source is offline); it does not time out (metadata already obtained) — decide yourself whether to remove it.
 - The rescue log depends on ATor data refreshing every 2 hours; `live_seeders` is a tracker/DHT observation at scrape time and may differ slightly from what this machine sees.
 - The port self-test depends on the third-party check-host.net; when it is unreachable the test returns an error (seeding is unaffected).
-- No code signing: Windows SmartScreen may warn “unknown publisher”.
+- No code signing: Windows SmartScreen may warn “unknown publisher”; macOS Gatekeeper blocks an unsigned app on first launch (right-click → Open, or `xattr -cr AnnaSeed.app`).
 
 ---
 
@@ -302,8 +326,12 @@ Yes. Since v0.3.0 the exe bundles the full ATor baseline, so recommendations wor
 **Which addresses does it contact?**
 Only ATor data mirrors (raw.githubusercontent.com, jsDelivr and mirrors), trackers/peers in your BT network, and the public-IP services and check-host.net used by the port self-test. The PBH-compatible port binds loopback only (unless LAN mode is enabled). No telemetry whatsoever.
 
+**Does it support macOS?**
+Yes, the code is adapted: the data dir is `~/Library/Application Support/AnnaSeed/`, autostart writes `~/Library/LaunchAgents/com.annaseed.launcher.plist`, the tray lives in the menu bar (main thread), the folder picker uses the native `osascript` dialog, and single-instance uses `flock`. There is no prebuilt `.app` yet: on a Mac run `pip install -r requirements.txt && python3 app.py`, or `bash build_mac.sh` to produce `dist/AnnaSeed.app` (unsigned — first open via right-click → Open, or `xattr -cr AnnaSeed.app`). Not yet verified on a real Mac; see “Not verified / known limitations”.
+
 **How do I completely uninstall?**
 Delete the exe and `%LOCALAPPDATA%\AnnaSeed` (data, resume, cache live there). If you enabled autostart, remove the `AnnaSeed` entry in Task Manager → Startup or `HKCU\...\Run`.
+On macOS: delete `AnnaSeed.app` and `~/Library/Application Support/AnnaSeed`; if autostart was enabled, delete `~/Library/LaunchAgents/com.annaseed.launcher.plist`.
 
 **How is this related to Anna's Archive official / ATor?**
 Unofficial third-party community tool; it only reads ATor's publicly published `swarm_triage.json`. It bundles no torrents and hosts no content.

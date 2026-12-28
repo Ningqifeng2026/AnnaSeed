@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import os
 import re
+import sys
 
 LANGS = ("zh", "en", "ru")
 DEFAULT_LANG = "zh"
@@ -57,8 +58,42 @@ def _lang_from_tag(tag):
     return None
 
 
+def _mac_locale_tags():
+    """读 macOS 系统偏好里的语言设置（Finder / launchd 启动的进程没有 LANG 环境变量）。"""
+    import subprocess
+    tags = []
+    for key in ("AppleLocale", "AppleLanguages"):
+        try:
+            r = subprocess.run(["defaults", "read", "-g", key], capture_output=True, text=True, timeout=2)
+        except Exception:  # noqa: BLE001
+            continue
+        out = (r.stdout or "").strip()
+        if not out:
+            continue
+        if key == "AppleLocale":
+            tags.append(out)
+        else:
+            # 输出形如：\n(\n    "zh-Hans-CN",\n    "en-US"\n)\n
+            for line in out.splitlines():
+                tag = line.strip().strip('",() ')
+                if tag:
+                    tags.append(tag)
+    return tags
+
+
+def _detect_mac_lang():
+    try:
+        for tag in _mac_locale_tags():
+            v = _lang_from_tag(tag)
+            if v:
+                return v
+    except Exception:  # noqa: BLE001
+        pass
+    return None
+
+
 def detect_system_lang():
-    """按环境变量 / Windows 界面语言 / locale 顺序判断系统语言。
+    """按环境变量 / Windows 界面语言 / macOS 系统偏好 / locale 顺序判断系统语言。
 
     中文系统 -> zh；俄语系统 -> ru；其他（含英文）-> en。
     """
@@ -78,6 +113,10 @@ def detect_system_lang():
             return "en"
         except Exception:  # noqa: BLE001
             pass
+    if sys.platform == "darwin":
+        v = _detect_mac_lang()
+        if v:
+            return v
     try:
         import locale
         v = _lang_from_tag(locale.getlocale()[0] or "")
@@ -326,7 +365,7 @@ MESSAGES = {
         "cli.no_browser": "启动后不自动打开浏览器",
         "cli.autostart": "开机自启模式（不打开浏览器）",
         "cli.port": "控制台监听端口（默认随机）",
-        "cli.data_dir": "数据目录（默认 %LOCALAPPDATA%\\AnnaSeed）",
+        "cli.data_dir": "数据目录（默认 {path}）",
         "cli.already_running": "AnnaSeed 已经在运行（同一数据目录）。",
         "cli.console_url": "控制台地址：{url}",
         "cli.no_runtime_url": "没找到运行中实例的地址，请在系统托盘图标上左键打开控制台。",
@@ -579,7 +618,7 @@ MESSAGES = {
         "cli.no_browser": "Do not open the browser on startup",
         "cli.autostart": "Auto-start mode (do not open the browser)",
         "cli.port": "Console listen port (random by default)",
-        "cli.data_dir": "Data directory (default %LOCALAPPDATA%\\AnnaSeed)",
+        "cli.data_dir": "Data directory (default {path})",
         "cli.already_running": "AnnaSeed is already running (same data directory).",
         "cli.console_url": "Console URL: {url}",
         "cli.no_runtime_url": "Could not find the URL of the running instance; left-click the tray icon to open the console.",
@@ -830,7 +869,7 @@ MESSAGES = {
         "cli.no_browser": "Не открывать браузер при запуске",
         "cli.autostart": "Режим автозапуска (не открывать браузер)",
         "cli.port": "Порт консоли (по умолчанию случайный)",
-        "cli.data_dir": "Каталог данных (по умолчанию %LOCALAPPDATA%\\AnnaSeed)",
+        "cli.data_dir": "Каталог данных (по умолчанию {path})",
         "cli.already_running": "AnnaSeed уже запущен (тот же каталог данных).",
         "cli.console_url": "Адрес консоли: {url}",
         "cli.no_runtime_url": "Не удалось найти адрес запущенного экземпляра; нажмите левой кнопкой на значок в трее, чтобы открыть консоль.",
