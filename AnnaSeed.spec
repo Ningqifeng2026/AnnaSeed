@@ -2,10 +2,15 @@
 # 同一份 spec 同时用于 Windows（AnnaSeed.exe）和 macOS（AnnaSeed.app）。
 # 注意：不要再用 `pyinstaller app.py` 这种命令行方式打包 —— 它会按命令行参数重写本文件。
 # Windows 打包：.\build.ps1（走本 spec）；macOS 打包：bash build_mac.sh（走本 spec）。
+import re
 import sys
 
 is_mac = sys.platform == 'darwin'
 is_win = sys.platform == 'win32'
+
+# 版本号直接读 app.py 的 VERSION，写进 .app 的 Info.plist（否则 Finder 显示 0.0.0）
+_ver = re.search(r'^VERSION\s*=\s*"([^"]+)"', open('app.py', encoding='utf-8').read(), re.M)
+VERSION = _ver.group(1) if _ver else '0.0.0'
 
 if is_mac:
     hidden = ['libtorrent', 'pystray._darwin', 'AppKit', 'Foundation', 'PyObjCTools']
@@ -61,6 +66,8 @@ if is_mac:
             'LSUIElement': True,
             'CFBundleName': 'AnnaSeed',
             'CFBundleDisplayName': 'AnnaSeed',
+            'CFBundleShortVersionString': VERSION,
+            'CFBundleVersion': VERSION,
             'NSHighResolutionCapable': True,
             'NSHumanReadableCopyright': "AnnaSeed - Anna's Archive seeding helper",
         },
