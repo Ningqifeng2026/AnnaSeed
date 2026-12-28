@@ -91,6 +91,11 @@ class AppLanguageTests(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory(prefix="annaseed_i18n_test_")
         self.addCleanup(self.tmp.cleanup)
+        # 固定初始语言为 zh：否则在英文系统（如 macOS runner）上初始语言就是 en，
+        # 「切到 en」不会触发 lang_changed，测试会随宿主语言失败。
+        env = mock.patch.dict(os.environ, {"ANNASEED_LANG": "zh"})
+        env.start()
+        self.addCleanup(env.stop)
         self.network = mock.patch.object(selector, "_fetch_url", side_effect=OSError("simulated offline"))
         self.network.start()
         self.addCleanup(self.network.stop)
