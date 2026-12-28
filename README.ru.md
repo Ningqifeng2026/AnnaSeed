@@ -73,7 +73,7 @@ AnnaSeed.exe [--no-browser] [--autostart] [--port 8765] [--data-dir D:\AnnaSeed]
 - Новый `build_mac.sh` (PyInstaller → `dist/AnnaSeed.app` + zip) и `.github/workflows/build-macos.yml` для облачной сборки; `AnnaSeed.spec` стал кроссплатформенным (в macOS собирается `BUNDLE`); `requirements.txt` добавляет `pyobjc-framework-Cocoa` (только darwin); `build.ps1` собирает по spec.
 - Новый `tests/test_platform.py` (17 офлайн-тестов): каталог данных, plist LaunchAgent, flock, экранирование osascript, определение языка macOS, отрисовка справки CLI.
 - Справка `--data-dir` зависит от платформы; `app/buildInfo` возвращает реальную `platform`; User-Agent `AnnaSeed/0.5`.
-- Примечание: macOS ещё не проверялся на реальном устройстве — см. «Известные ограничения».
+- Примечание: в Release v0.5.0 приложен `AnnaSeed-macOS-arm64.zip` (собран GitHub Actions на `macos-latest` / arm64 / Python 3.12: установка зависимостей, 42 теста, сборка и ad-hoc-подпись прошли). `.app` собран и проверен в CI, но **на реальном устройстве ещё не запускался** — см. «Известные ограничения».
 
 ## v0.4.0
 
@@ -232,7 +232,7 @@ bash build_mac.sh                    # результат: dist/AnnaSeed.app + d
 - Диалог выбора папки — через `osascript` (`choose folder`): Tk в macOS обязан создавать окна в главном потоке и падал бы из потока HTTP-запроса.
 - Без подписи / нотаризации: первый запуск — правый клик по `AnnaSeed.app` → «Открыть», либо `xattr -cr /Applications/AnnaSeed.app`; если система пишет «повреждено» — `xattr -dr com.apple.quarantine AnnaSeed.app`.
 - Intel (x86_64) и Apple Silicon (arm64) собираются отдельно, сборки не взаимозаменяемы.
-- Можно собрать в облаке через workflow `build-macos` в GitHub Actions (Actions → build-macos → Run workflow; архив — в Artifacts).
+- Можно собрать в облаке через workflow `build-macos` в GitHub Actions (Actions → build-macos → Run workflow; архив — в Artifacts; именно этот workflow дал `AnnaSeed-macOS-arm64.zip` в Release v0.5.0).
 
 ### Структура каталогов
 
@@ -303,7 +303,7 @@ python tests/test_restart.py http://127.0.0.1:8765 phase1   # затем phase2
 - **Положительный результат «порт доступен» не наблюдался в реальной среде**: машина за NAT, `test_port_open.py` с локальным слушателем тоже не получил подключений извне (таймаут). Путь кода (0/4 недоступно) проверен; отображение «доступно» проверено только чтением кода.
 - Счётчик входящих соединений зависит от `incoming_connection_alert`; рост счётчика в публично доступной среде не подтверждён.
 - Мьютекс одного экземпляра: в Windows — именованный mutex, в macOS — `flock`; Linux отдельно не проверялся. Значок трея не появляется в сессиях без рабочего стола (служба).
-- **macOS ещё не запускался на реальном Mac**: код адаптирован под поведение macOS (каталог данных `Application Support`, автозапуск через LaunchAgent, `flock` для одного экземпляра, трей в главном потоке, выбор папки через `osascript`) и покрыт офлайн-тестами (`tests/test_platform.py`), но проверки на устройстве и собранного `.app` не было. При первом запуске на Mac обратите внимание на значок в строке меню, автозапуск и предупреждение Gatekeeper.
+- **macOS собран в CI, но на реальном устройстве ещё не запускался**: workflow `build-macos` прошёл на macOS-runner GitHub (`macos-latest` = Apple Silicon / arm64, Python 3.12): установка зависимостей (`libtorrent` и `pyobjc-framework-Cocoa` есть как arm64 wheel) → 42 теста → `build_mac.sh` → `AnnaSeed.app` (`LSUIElement=true`, `CFBundleShortVersionString=0.5.0`, ad-hoc-подпись). Но значок в строке меню, автозапуск через LaunchAgent, диалог `osascript` и первое открытие через Gatekeeper **на реальном Mac не проверялись**; обратите на них внимание при первом запуске. Сборки для Intel (x86_64) нет — соберите на Intel Mac командой `bash build_mac.sh`.
 - После закрытия браузера exe продолжает работать (это нормально; выход через трей или кнопку справа вверху).
 - При 2 одновременных загрузках торрент с 1–2 сидами может застрять на 99.x% (источник офлайн); таймаута нет (метаданные уже получены) — решайте сами, удалять ли его.
 - Журнал спасений зависит от обновления данных ATor каждые 2 часа; `live_seeders` — это наблюдение tracker/DHT на момент сбора и может немного отличаться от того, что видит эта машина.
@@ -336,7 +336,7 @@ AnnaSeed — специализированная оболочка «реком�
 Только зеркала данных ATor (raw.githubusercontent.com, jsDelivr и зеркала), трекеры/пиры вашей BT-сети и сервисы внешнего IP и check-host.net для проверки порта. Порт, совместимый с PBH, слушает только loopback (кроме режима локальной сети). Никакой телеметрии.
 
 **Поддерживается ли macOS?**
-Да, код адаптирован: каталог данных — `~/Library/Application Support/AnnaSeed/`, автозапуск пишет `~/Library/LaunchAgents/com.annaseed.launcher.plist`, трей — в строке меню (главный поток), выбор папки — нативный диалог `osascript`, один экземпляр — `flock`. Готового `.app` пока нет: на Mac выполните `pip install -r requirements.txt && python3 app.py` или `bash build_mac.sh` для `dist/AnnaSeed.app` (без подписи — первый запуск: правый клик → «Открыть» или `xattr -cr AnnaSeed.app`). На реальном Mac ещё не проверялось, см. «Не проверено / известные ограничения».
+Да, код адаптирован: каталог данных — `~/Library/Application Support/AnnaSeed/`, автозапуск пишет `~/Library/LaunchAgents/com.annaseed.launcher.plist`, трей — в строке меню (главный поток), выбор папки — нативный диалог `osascript`, один экземпляр — `flock`. В Release v0.5.0 приложен `AnnaSeed-macOS-arm64.zip` (Apple Silicon; собран GitHub Actions на macOS-runner, без подписи — первый запуск: правый клик → «Открыть» или `xattr -cr AnnaSeed.app`). Для Intel: соберите на Mac через `bash build_mac.sh` или запустите `pip install -r requirements.txt && python3 app.py`. `.app` собран и проверен в CI, но на реальном устройстве ещё не запускался; см. «Известные ограничения».
 
 **Как полностью удалить?**
 Удалите exe и `%LOCALAPPDATA%\AnnaSeed` (данные, resume, кэш). Если включали автозапуск, удалите запись `AnnaSeed` в «Диспетчер задач → Автозагрузка» или в реестре `HKCU\...\Run`.

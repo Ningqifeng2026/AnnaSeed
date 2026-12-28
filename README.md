@@ -74,7 +74,7 @@ AnnaSeed.exe [--no-browser] [--autostart] [--port 8765] [--data-dir D:\AnnaSeed]
 - 新增 `build_mac.sh`（PyInstaller → `dist/AnnaSeed.app` + zip）与 `.github/workflows/build-macos.yml` 云端打包；`AnnaSeed.spec` 改为跨平台（macOS 生成 `BUNDLE`）；`requirements.txt` 增加 `pyobjc-framework-Cocoa`（仅 darwin）；`build.ps1` 改走 spec。
 - 新增 `tests/test_platform.py`（17 项，离线）：数据目录、LaunchAgent plist、flock、osascript 转义、macOS 语言检测、CLI 帮助渲染。
 - `--data-dir` 帮助按平台显示；`app/buildInfo` 的 `platform` 字段按平台返回；User-Agent `AnnaSeed/0.5`。
-- 说明：macOS 尚未在真机实测，详见「已知限制」。
+- 说明：Release v0.5.0 附 `AnnaSeed-macOS-arm64.zip`（GitHub Actions 在 `macos-latest` / arm64 / Python 3.12 上构建：依赖安装、42 项测试、打包、ad-hoc 签名全过）；`.app` 已通过 CI 打包与测试，但**尚未在真机运行验证**，详见「已知限制」。
 
 ## v0.4.0
 
@@ -253,7 +253,7 @@ macOS 适配要点：
 - 文件夹选择框走 `osascript` 的原生 `choose folder`（Tk 在 macOS 上必须在主线程创建窗口，请求线程里调会崩）。
 - 未签名 / 未公证：首次打开请右键 `AnnaSeed.app` → 打开，或 `xattr -cr /Applications/AnnaSeed.app`；若提示「已损坏」，`xattr -dr com.apple.quarantine AnnaSeed.app`。
 - Intel（x86_64）与 Apple Silicon（arm64）要各打各的，产物不通用。
-- 也可用 GitHub Actions 的 `build-macos` 工作流在云端 macOS 上打包（Actions → build-macos → Run workflow，产物在 Artifacts 里）。
+- 也可用 GitHub Actions 的 `build-macos` 工作流在云端 macOS 上打包（Actions → build-macos → Run workflow，产物在 Artifacts 里；Release v0.5.0 的 `AnnaSeed-macOS-arm64.zip` 即由该工作流产出）。
 
 ### 目录结构
 
@@ -335,7 +335,7 @@ python tests/test_restart.py http://127.0.0.1:8765 phase1   # 再 phase2
 - **端口自检的“可达”正向结果没在真实环境观测到**：本机在 NAT 后，`test_port_open.py` 开临时监听后外部节点也连不进（超时）。代码路径（0/4 不可达）已实测；check-host 返回可达时的展示逻辑仅做代码走查。
 - 入站连接计数依赖 `incoming_connection_alert`；同样还没在“公网可达”的环境下确认计数会涨。
 - 单实例锁：Windows 用命名互斥锁、macOS 用 `flock` 文件锁；Linux 未专门验证。托盘在无桌面会话（服务）环境下不会显示图标。
-- **macOS 尚未在真机上跑过**：代码已按 macOS 行为适配（`Application Support` 数据目录、LaunchAgent 自启、`flock` 单实例、主线程托盘、`osascript` 文件夹选择框），并用离线测试覆盖（`tests/test_platform.py`），但没有 Mac 真机 / 打包后的 `.app` 实测；首次在 Mac 上运行请留意菜单栏图标、自启与 Gatekeeper 提示。
+- **macOS 已通过 CI 构建，但尚未在真机运行验证**：`build-macos` 工作流在 GitHub 的 macOS runner（`macos-latest` = Apple Silicon / arm64，Python 3.12）上跑通了「安装依赖（`libtorrent`、`pyobjc-framework-Cocoa` 均有 arm64 wheel）→ 42 项测试 → `build_mac.sh` → 产出 `AnnaSeed.app`（`LSUIElement=true`、`CFBundleShortVersionString=0.5.0`、ad-hoc 签名）」。但菜单栏图标、LaunchAgent 自启、`osascript` 文件夹选择框、Gatekeeper 首次打开都**没有在真机上点过**；首次在 Mac 上运行请留意这几处。Intel（x86_64）包未提供，需在 Intel Mac 上 `bash build_mac.sh` 自行构建。
 - 浏览器关闭后 exe 仍在跑（正常现象，用托盘图标或右上角「退出程序」退出）。
 - 并发下载数 = 2 时，个别只剩 1–2 个做种者的种子可能卡在 99.x%（源本身就没上线），这时它不会超时（元数据已拿到），需要你自己决定是否移除。
 - 「救治记录」依赖 ATor 数据每 2 小时刷新一次；数据里的 `live_seeders` 统计口径是抓取时点的 tracker/DHT 观测，可能与我们本机实际看到的略有出入。
@@ -362,7 +362,7 @@ AnnaSeed 是专门给 Anna's Archive 做种项目（ATor）做的“推荐 → �
 多半是双重 NAT 或防火墙：在路由器把 BT 监听端口（默认 6881，TCP+UDP）映射到本机，或确认 UPnP/NAT-PMP 已开启；页面「网络状态」卡片会显示 UPnP 状态和入站计数。
 
 **支持 macOS 吗？**
-代码已适配 macOS：数据目录在 `~/Library/Application Support/AnnaSeed/`，开机自启写 `~/Library/LaunchAgents/com.annaseed.launcher.plist`，托盘跑在菜单栏（主线程），文件夹选择框走 `osascript` 原生对话框，单实例用 `flock`。暂无预编译的 `.app`：在 Mac 上 `pip install -r requirements.txt && python3 app.py` 直接跑，或 `bash build_mac.sh` 打 `dist/AnnaSeed.app`（未签名，首次打开需右键 → 打开，或 `xattr -cr AnnaSeed.app`）。尚未在 Mac 真机实测，详见「已知限制」。
+代码已适配 macOS：数据目录在 `~/Library/Application Support/AnnaSeed/`，开机自启写 `~/Library/LaunchAgents/com.annaseed.launcher.plist`，托盘跑在菜单栏（主线程），文件夹选择框走 `osascript` 原生对话框，单实例用 `flock`。Release v0.5.0 附 `AnnaSeed-macOS-arm64.zip`（Apple Silicon；由 GitHub Actions 在 macOS runner 上构建，未签名 —— 首次打开右键 → 打开，或 `xattr -cr AnnaSeed.app`）；Intel Mac 请在 Mac 上 `bash build_mac.sh` 自行打包，或 `pip install -r requirements.txt && python3 app.py` 直接跑。`.app` 已通过 CI 打包与测试，但尚未在真机运行验证，详见「已知限制」。
 
 **网络完全不通 / GitHub 和 jsDelivr 都被墙，还能用吗？**
 可以。v0.3.0 起 exe 内置完整 ATor 基线，首次启动即使空缓存也能生成推荐；联网后再自动刷新。若想完全手动更新，也可以把 `swarm_triage.json` 放到数据目录的 `cache/` 子目录再启动。

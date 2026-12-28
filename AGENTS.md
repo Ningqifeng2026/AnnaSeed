@@ -104,7 +104,7 @@ bash build_mac.sh        # 或云端：GitHub Actions 的 build-macos 工作流
 2. `python -m unittest discover -s tests -v` 全过。
 3. 打包（命令见上），记录 `dist\AnnaSeed.exe` 大小与 SHA-256。
 4. exe 冒烟（离线，`ANNASEED_LANG=en/ru/zh`）：`--version`、`--help`、启动、页面、`/api/state`、切语言、未同意报错、PBH 接口、`/api/quit` 清理 `runtime.json`。
-5. 提交并推送 `main`；用 GitHub API 建 Release（三语说明 + 资产 `AnnaSeed.exe` + SHA-256）；确认 Pages 生效；更新仓库 About。
+5. 提交并推送 `main`；用 GitHub API 建 Release（三语说明 + 资产 `AnnaSeed.exe` + SHA-256）；macOS 资产：推 tag 会触发 `build-macos` 工作流（或 `workflow_dispatch`），成功后在 Actions 的 Artifacts 下载 `AnnaSeed-macOS-arm64.zip` 再上传到 Release；确认 Pages 生效；更新仓库 About。
 6. 发版说明里保留"已验证 / 未验证"清单，不夸大。
 
 ## 给 Agent 的通用行为准则

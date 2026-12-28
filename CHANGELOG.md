@@ -11,9 +11,10 @@
   - 系统语言检测：macOS 读 `defaults read -g AppleLocale / AppleLanguages`（Finder / launchd 启动的进程没有 `LANG`）
   - `--data-dir` 帮助文案改为按平台显示（`{path}` 占位符）
   - PBH 兼容层 `app/buildInfo` 的 `platform` 字段按平台返回 `macOS` / `Windows` / `Linux`
-- 打包：新增 `build_mac.sh`（PyInstaller → `dist/AnnaSeed.app` + `AnnaSeed-macOS-<arch>.zip`，ad-hoc 签名 + 去隔离属性）、`AnnaSeed.spec` 改为跨平台（macOS 生成 `BUNDLE`、`LSUIElement`，按平台选 `pystray._darwin/_win32/_xorg`）、`.github/workflows/build-macos.yml` 云端 macOS 打包；`requirements.txt` 增加 `pyobjc-framework-Cocoa`（仅 darwin）
-- 测试：新增 `tests/test_platform.py`（数据目录、LaunchAgent plist、文件锁、osascript 转义、macOS 语言检测，全部离线）
-- 文档：三份 README 增加 macOS 章节 / 卸载 / FAQ；已知限制注明「macOS 尚未在真机验证」
+- 打包：新增 `build_mac.sh`（PyInstaller → `dist/AnnaSeed.app` + `AnnaSeed-macOS-<arch>.zip`，ad-hoc 签名 + 去隔离属性）、`AnnaSeed.spec` 改为跨平台（macOS 生成 `BUNDLE`、`LSUIElement`、`CFBundleShortVersionString` 读 `app.py` 的 `VERSION`，按平台选 `pystray._darwin/_win32/_xorg`）、`.github/workflows/build-macos.yml` 云端 macOS 打包；`requirements.txt` 增加 `pyobjc-framework-Cocoa`（仅 darwin）；`build.ps1` 改走 spec（命令行打包会重写 spec）
+- 测试：新增 `tests/test_platform.py`（数据目录、LaunchAgent plist、文件锁、osascript 转义、macOS 语言检测，全部离线）；修复 `AppLanguageTests` 在英文系统（如 macOS runner）上因初始语言就是 `en` 导致 `lang_changed` 断言失败（setUp 里用 `ANNASEED_LANG=zh` 固定初始语言）
+- Release 附件：`AnnaSeed.exe`（Windows x64，由跨平台 spec 构建）+ `AnnaSeed-macOS-arm64.zip`（Apple Silicon，由 `build-macos` 工作流在 `macos-latest` 上构建：依赖安装 / 42 项测试 / 打包 / ad-hoc 签名全过；**未在真机运行验证**）
+- 文档：三份 README 增加 macOS 章节 / 卸载 / FAQ；已知限制注明「macOS 已通过 CI 构建，但尚未在真机运行验证」
 
 ## Unreleased (docs)
 

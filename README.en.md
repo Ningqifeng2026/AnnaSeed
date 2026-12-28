@@ -73,7 +73,7 @@ Don't want to click through it yourself? Copy a prompt from [`docs/agent-prompt.
 - New `build_mac.sh` (PyInstaller → `dist/AnnaSeed.app` + zip) and `.github/workflows/build-macos.yml` cloud build; `AnnaSeed.spec` is now cross-platform (macOS gets a `BUNDLE`); `requirements.txt` adds `pyobjc-framework-Cocoa` (darwin only); `build.ps1` builds from the spec.
 - New `tests/test_platform.py` (17 offline tests): data dir, LaunchAgent plist, flock, osascript escaping, macOS language detection, CLI help rendering.
 - `--data-dir` help is platform-aware; `app/buildInfo` returns the real `platform`; User-Agent `AnnaSeed/0.5`.
-- Note: macOS has not been run on real hardware yet — see “Known limitations”.
+- Note: Release v0.5.0 ships `AnnaSeed-macOS-arm64.zip` (built by GitHub Actions on `macos-latest` / arm64 / Python 3.12: dependency install, 42 tests, packaging and ad-hoc signing all passed). The `.app` is built and tested in CI but **has not been run-verified on real hardware** — see “Known limitations”.
 
 ## v0.4.0
 
@@ -232,7 +232,7 @@ macOS notes:
 - The folder picker uses `osascript`'s native `choose folder` (Tk must create windows on the main thread on macOS and would crash from the request thread).
 - Unsigned / not notarized: first launch via right-click `AnnaSeed.app` → Open, or `xattr -cr /Applications/AnnaSeed.app`; if macOS says it is “damaged”, run `xattr -dr com.apple.quarantine AnnaSeed.app`.
 - Intel (x86_64) and Apple Silicon (arm64) builds are separate; one build does not run on the other architecture.
-- You can also build in the cloud with the `build-macos` GitHub Actions workflow (Actions → build-macos → Run workflow; the zip lands in Artifacts).
+- You can also build in the cloud with the `build-macos` GitHub Actions workflow (Actions → build-macos → Run workflow; the zip lands in Artifacts — the `AnnaSeed-macOS-arm64.zip` attached to Release v0.5.0 came from this workflow).
 
 ### Layout
 
@@ -303,7 +303,7 @@ python tests/test_restart.py http://127.0.0.1:8765 phase1   # then phase2
 - **The positive “reachable” port result was never observed in a real environment**: this machine is behind NAT, and `test_port_open.py` timed out from external nodes even with a local listener. The code path (0/4 unreachable) is tested; the reachable display logic was only code-reviewed.
 - Inbound connection counting relies on `incoming_connection_alert` and has not been confirmed to increase in a publicly reachable environment.
 - Single-instance lock: Windows named mutex, macOS `flock`; Linux is not specifically verified. The tray icon does not appear in non-desktop sessions (services).
-- **macOS has not been run on a real Mac yet**: the code is adapted to macOS behaviour (`Application Support` data dir, LaunchAgent autostart, `flock` single instance, main-thread tray, `osascript` folder picker) and covered by offline tests (`tests/test_platform.py`), but there has been no on-device / packaged `.app` verification. On first launch on a Mac, watch the menu-bar icon, autostart and the Gatekeeper prompt.
+- **macOS is built in CI but has not been run-verified on real hardware**: the `build-macos` workflow passed on GitHub's macOS runner (`macos-latest` = Apple Silicon / arm64, Python 3.12): install deps (`libtorrent` and `pyobjc-framework-Cocoa` both ship arm64 wheels) → 42 tests → `build_mac.sh` → `AnnaSeed.app` (`LSUIElement=true`, `CFBundleShortVersionString=0.5.0`, ad-hoc signed). However the menu-bar icon, LaunchAgent autostart, the `osascript` folder picker and the Gatekeeper first-launch flow have **never been clicked through on a real Mac**; watch those on first run. No Intel (x86_64) build is provided — build one on an Intel Mac with `bash build_mac.sh`.
 - Closing the browser leaves the exe running (expected; quit via tray or the top-right button).
 - With 2 concurrent downloads, a torrent with only 1–2 seeders may stall at 99.x% (the source is offline); it does not time out (metadata already obtained) — decide yourself whether to remove it.
 - The rescue log depends on ATor data refreshing every 2 hours; `live_seeders` is a tracker/DHT observation at scrape time and may differ slightly from what this machine sees.
@@ -336,7 +336,7 @@ Yes. Since v0.3.0 the exe bundles the full ATor baseline, so recommendations wor
 Only ATor data mirrors (raw.githubusercontent.com, jsDelivr and mirrors), trackers/peers in your BT network, and the public-IP services and check-host.net used by the port self-test. The PBH-compatible port binds loopback only (unless LAN mode is enabled). No telemetry whatsoever.
 
 **Does it support macOS?**
-Yes, the code is adapted: the data dir is `~/Library/Application Support/AnnaSeed/`, autostart writes `~/Library/LaunchAgents/com.annaseed.launcher.plist`, the tray lives in the menu bar (main thread), the folder picker uses the native `osascript` dialog, and single-instance uses `flock`. There is no prebuilt `.app` yet: on a Mac run `pip install -r requirements.txt && python3 app.py`, or `bash build_mac.sh` to produce `dist/AnnaSeed.app` (unsigned — first open via right-click → Open, or `xattr -cr AnnaSeed.app`). Not yet verified on a real Mac; see “Not verified / known limitations”.
+Yes, the code is adapted: the data dir is `~/Library/Application Support/AnnaSeed/`, autostart writes `~/Library/LaunchAgents/com.annaseed.launcher.plist`, the tray lives in the menu bar (main thread), the folder picker uses the native `osascript` dialog, and single-instance uses `flock`. Release v0.5.0 ships `AnnaSeed-macOS-arm64.zip` (Apple Silicon; built by GitHub Actions on a macOS runner, unsigned — first open via right-click → Open, or `xattr -cr AnnaSeed.app`). Intel Macs: build it yourself with `bash build_mac.sh`, or run `pip install -r requirements.txt && python3 app.py` directly. The `.app` is built and tested in CI but not yet run-verified on real hardware; see “Not verified / known limitations”.
 
 **How do I completely uninstall?**
 Delete the exe and `%LOCALAPPDATA%\AnnaSeed` (data, resume, cache live there). If you enabled autostart, remove the `AnnaSeed` entry in Task Manager → Startup or `HKCU\...\Run`.
