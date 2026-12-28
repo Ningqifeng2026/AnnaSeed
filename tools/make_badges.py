@@ -26,13 +26,13 @@ BADGES = [
     ("release", None, "#007ec6", "release.svg"),
     ("downloads", None, "#007ec6", "downloads.svg"),
     ("license", "MIT", "#007ec6", "license.svg"),
-    ("platform", "Windows x64", "#0078d4", "platform.svg"),
+    ("platform", "Windows / macOS", "#0078d4", "platform.svg"),
     ("stars", None, "#007ec6", "stars.svg"),
     ("python", "3.12", "#3776ab", "python.svg"),
     ("libtorrent", "2.1.3", "#1f6f43", "libtorrent.svg"),
 ]
 
-FALLBACK = {"release": "v0.4.0", "downloads": "0", "stars": "0"}
+FALLBACK = {"release": "v0.5.0", "downloads": "0", "stars": "0"}
 
 
 def _font():

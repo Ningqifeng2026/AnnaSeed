@@ -7,7 +7,7 @@
 
 **AnnaSeed**：Anna's Archive 做种（seeding）项目的**半自动做种壳**——读 ATor 公开的 `swarm_triage.json`，
 按预算挑出 1–5 个做种者的濒危种子，**用户确认**后用内嵌 libtorrent 下载并长期做种。
-单文件 exe（Windows x64）/ `.app`（macOS），本地网页控制台，MIT 许可。当前版本 **v0.4.0**（见 `app.py` 的 `VERSION`）。
+单文件 exe（Windows x64）/ `.app`（macOS），本地网页控制台，MIT 许可。当前版本 **v0.5.0**（见 `app.py` 的 `VERSION`）。
 
 原则：**机器推荐、人确认、引擎执行**。不做通用 BT 客户端。
 

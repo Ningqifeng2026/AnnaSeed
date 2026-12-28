@@ -26,7 +26,7 @@ def get_public_ip(timeout=6):
                 "https://api.ip.sb/ip", "https://ipinfo.io/ip", "https://myip.ipip.net",
                 "https://ip.3322.net"):
         try:
-            req = urllib.request.Request(url, headers={"User-Agent": "AnnaSeed/0.4"})
+            req = urllib.request.Request(url, headers={"User-Agent": "AnnaSeed/0.5"})
             with urllib.request.urlopen(req, timeout=timeout) as r:
                 text = r.read().decode("utf-8", "replace")
             m = re.search(r"(?<![\d.])((?:\d{1,3}\.){3}\d{1,3})(?![\d.])", text)

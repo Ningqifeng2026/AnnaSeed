@@ -1,6 +1,6 @@
 # 更新日志 / Changelog
 
-## Unreleased — macOS 适配
+## v0.5.0 — 2026-12-28（macOS 适配）
 
 - **macOS 适配**（Windows 行为不变）：
   - 数据目录：macOS 用 `~/Library/Application Support/AnnaSeed`（Windows 仍为 `%LOCALAPPDATA%\AnnaSeed`，Linux 用 `$XDG_DATA_HOME` / `~/.local/share`）

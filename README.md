@@ -20,7 +20,7 @@
 
 > 更多截图见 `docs/`： [`screenshot-tasks.png`](docs/screenshot-tasks.png)（任务面板）、[`screenshot-net.png`](docs/screenshot-net.png)（网络状态）、[`screenshot-consent.png`](docs/screenshot-consent.png)（首次知情同意）。
 
-## 界面语言 / Language（v0.4.0）
+## 界面语言 / Language
 
 界面、CLI 帮助、日志、报错、数据源提示和文档都支持 **简体中文 / English / Русский**。
 
@@ -67,6 +67,14 @@ AnnaSeed.exe [--no-browser] [--autostart] [--port 8765] [--data-dir D:\AnnaSeed]
 - 收录说明与投稿方式见 [`docs/tutorials/README.md`](docs/tutorials/README.md)（版权归原作者；想修改或下架请开 issue）。
 
 ---
+
+## v0.5.0
+
+- **macOS 适配**（Windows 行为不变）：数据目录 `~/Library/Application Support/AnnaSeed`；开机自启写 `~/Library/LaunchAgents/com.annaseed.launcher.plist`；单实例用 `annaseed.lock` + `flock`；托盘在主线程跑（菜单栏图标，无 Dock 图标）；文件夹选择框走 `osascript` 原生对话框；系统语言读 `AppleLocale` / `AppleLanguages`。
+- 新增 `build_mac.sh`（PyInstaller → `dist/AnnaSeed.app` + zip）与 `.github/workflows/build-macos.yml` 云端打包；`AnnaSeed.spec` 改为跨平台（macOS 生成 `BUNDLE`）；`requirements.txt` 增加 `pyobjc-framework-Cocoa`（仅 darwin）；`build.ps1` 改走 spec。
+- 新增 `tests/test_platform.py`（17 项，离线）：数据目录、LaunchAgent plist、flock、osascript 转义、macOS 语言检测、CLI 帮助渲染。
+- `--data-dir` 帮助按平台显示；`app/buildInfo` 的 `platform` 字段按平台返回；User-Agent `AnnaSeed/0.5`。
+- 说明：macOS 尚未在真机实测，详见「已知限制」。
 
 ## v0.4.0
 
@@ -296,7 +304,7 @@ python tests/test_api.py http://127.0.0.1:8765         # 先启动控制台（�
 python tests/test_restart.py http://127.0.0.1:8765 phase1   # 再 phase2
 ```
 
-### 已验证（2026-12-26，Windows / Python 3.12 / libtorrent 2.1.3）
+### 已验证（2026-12-28，Windows / Python 3.12 / libtorrent 2.1.3）
 
 - `test_selector.py`：5 方案 × 2 范围全部通过；`exclude` 生效。
 - `test_api.py`（dev + exe）：未同意时拒绝开始；设置/推荐/开始/移除/退出全链路通过；真实磁力 3 秒出元数据，下载到 66%。
@@ -315,6 +323,11 @@ python tests/test_restart.py http://127.0.0.1:8765 phase1   # 再 phase2
   - `tests/test_i18n.py` 通过（247 个键 × 3 种语言，占位符一致，en/ru 表无中文，zh/en/ru 页面渲染，语言切换）；
   - exe `--help` 在 `ANNASEED_LANG=en/ru/zh` 下输出对应语言（管道重定向时统一 UTF-8，俄文/中文不乱码）；`--version` 输出 `0.4.0`；
   - exe 冒烟测试 24 项全过：`ANNASEED_LANG=en` 启动 → 页面标题/`<html lang>`/I18N 注入均为英文且正文无中文；`/api/state` 返回 `lang=en`、英文策略/范围/数据来源；切换 `lang=ru` 返回 `lang_changed=true` 且页面变为俄文；未同意时 `/api/start` 返回俄文报错；PBH 兼容接口 version/login/torrents 正常；切回 `zh` 页面恢复中文；`/api/quit` 正常退出并清理 `runtime.json`。
+- v0.5.0（`dist\AnnaSeed.exe`，37,389,141 字节，SHA-256 `633a5b9bb580e3e7b4facd6155a303daf64ec3318494fe8ad6dd019b9b0850ef`，由跨平台 `AnnaSeed.spec` 构建）：
+  - `python -m unittest discover -s tests` 42 项通过（Windows 上 2 项 flock 测试按预期跳过）；
+  - `tests/test_platform.py` 17 项：macOS 数据目录 / LaunchAgent plist 生成与写删 / `autostart_argv` / `flock` 文件锁 / `osascript` 引号转义与取消 / `AppleLocale`、`AppleLanguages` 语言检测 / `--data-dir` 帮助三语渲染；
+  - exe `--version` 输出 `0.5.0`；冒烟测试：`/api/state` 返回 `version=0.5.0`、`lang=zh`，`/api/v2/app/buildInfo` 的 `platform=Windows`；
+  - **未在 macOS 真机 / `.app` 上验证**（见下）。
 
 **未验证 / 已知限制**
 

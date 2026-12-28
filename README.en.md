@@ -20,7 +20,7 @@ No qBittorrent is bundled or required: the BT core is `libtorrent` (BSD-3) compi
 
 > More screenshots in `docs/`: [`screenshot-tasks.png`](docs/screenshot-tasks.png) (tasks), [`screenshot-net.png`](docs/screenshot-net.png) (network), [`screenshot-consent.png`](docs/screenshot-consent.png) (first-run consent).
 
-## Language / localization (v0.4.0)
+## Language / localization
 
 The app UI, CLI help, logs, error messages, data-source notices and the project docs are available in **简体中文 / English / Русский**.
 
@@ -66,6 +66,14 @@ Don't want to click through it yourself? Copy a prompt from [`docs/agent-prompt.
 - Collection notes and how to contribute: [`docs/tutorials/README.md`](docs/tutorials/README.md) (copyright belongs to the author; open an issue for edits or removal).
 
 ---
+
+## v0.5.0
+
+- **macOS support** (Windows behaviour unchanged): data dir `~/Library/Application Support/AnnaSeed`; autostart writes `~/Library/LaunchAgents/com.annaseed.launcher.plist`; single instance via `annaseed.lock` + `flock`; tray runs on the main thread (menu-bar icon, no Dock icon); folder picker uses the native `osascript` dialog; system language reads `AppleLocale` / `AppleLanguages`.
+- New `build_mac.sh` (PyInstaller → `dist/AnnaSeed.app` + zip) and `.github/workflows/build-macos.yml` cloud build; `AnnaSeed.spec` is now cross-platform (macOS gets a `BUNDLE`); `requirements.txt` adds `pyobjc-framework-Cocoa` (darwin only); `build.ps1` builds from the spec.
+- New `tests/test_platform.py` (17 offline tests): data dir, LaunchAgent plist, flock, osascript escaping, macOS language detection, CLI help rendering.
+- `--data-dir` help is platform-aware; `app/buildInfo` returns the real `platform`; User-Agent `AnnaSeed/0.5`.
+- Note: macOS has not been run on real hardware yet — see “Known limitations”.
 
 ## v0.4.0
 
@@ -275,7 +283,7 @@ python tests/test_api.py http://127.0.0.1:8765         # start the console first
 python tests/test_restart.py http://127.0.0.1:8765 phase1   # then phase2
 ```
 
-### Verified (2026-12-26, Windows / Python 3.12 / libtorrent 2.1.3)
+### Verified (2026-12-28, Windows / Python 3.12 / libtorrent 2.1.3)
 
 - `test_selector.py`: all 5 strategies × 2 scopes pass; `exclude` works.
 - `test_api.py` (dev + exe): refuses to start without consent; settings/recommend/start/remove/quit end-to-end passes; a real magnet fetched metadata in 3 s and reached 66%.
@@ -287,6 +295,7 @@ python tests/test_restart.py http://127.0.0.1:8765 phase1   # then phase2
 - v0.3.0 exe with an invalid proxy (fully offline): baseline loads, recommendations work, PBH service starts, version / buildInfo / login / torrents endpoints respond.
 - v0.4.0 (v0.4.0 exe, 37,366,147 bytes, SHA-256 `5a284f10a01ca46901264b58ab1426306456d3d48fd65d62edde7d6532c9eca2`): `tests/test_i18n.py` passes (247 keys × 3 languages, placeholder parity, no CJK in en/ru, rendered zh/en/ru pages, language switching); exe `--help` verified in en/ru/zh (UTF-8 when piped, Cyrillic/Chinese intact); `--version` prints `0.4.0`; built-exe smoke test 24/24: `ANNASEED_LANG=en` start → English title/`<html lang>`/I18N with no CJK in the body; `/api/state` reports `lang=en` with English strategies/scopes/source; switching to `lang=ru` returns `lang_changed=true` and a Russian page; `/api/start` without consent returns a Russian error; PBH-compatible version/login/torrents endpoints work; switching back to `zh` restores Chinese; `/api/quit` exits cleanly and removes `runtime.json`.
 - Note: argparse's own built-in labels (`usage:`, `options:`, `-h, --help`) come from Python's gettext and follow the OS locale, not `ANNASEED_LANG`; all AnnaSeed strings (description, every option help) are localized.
+- v0.5.0 (`dist\AnnaSeed.exe`, 37,389,141 bytes, SHA-256 `633a5b9bb580e3e7b4facd6155a303daf64ec3318494fe8ad6dd019b9b0850ef`, built from the cross-platform `AnnaSeed.spec`): `python -m unittest discover -s tests` → 42 tests pass (2 flock tests skipped on Windows as expected); `tests/test_platform.py` 17 tests (macOS data dir, LaunchAgent plist payload/write/remove, `autostart_argv`, `flock` lock, `osascript` quoting/cancel, `AppleLocale`/`AppleLanguages` detection, trilingual `--data-dir` help); exe `--version` prints `0.5.0`; smoke test: `/api/state` returns `version=0.5.0`, `lang=zh`, `/api/v2/app/buildInfo` returns `platform=Windows`. **Not verified on a real Mac / `.app`** (see below).
 
 **Not verified / known limitations**
 

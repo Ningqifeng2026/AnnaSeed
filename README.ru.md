@@ -20,7 +20,7 @@ qBittorrent не требуется и не входит в комплект: BT
 
 > Больше скриншотов в `docs/`: [`screenshot-tasks.png`](docs/screenshot-tasks.png) (задачи), [`screenshot-net.png`](docs/screenshot-net.png) (сеть), [`screenshot-consent.png`](docs/screenshot-consent.png) (первое уведомление).
 
-## Языки / локализация (v0.4.0)
+## Языки / локализация
 
 Интерфейс, справка CLI, журналы, сообщения об ошибках, уведомления об источниках данных и документация доступны на **简体中文 / English / Русский**.
 
@@ -66,6 +66,14 @@ AnnaSeed.exe [--no-browser] [--autostart] [--port 8765] [--data-dir D:\AnnaSeed]
 - Условия сбора и как прислать своё: [`docs/tutorials/README.md`](docs/tutorials/README.md) (авторские права принадлежат автору; для изменений или удаления откройте issue).
 
 ---
+
+## v0.5.0
+
+- **Поддержка macOS** (поведение в Windows не изменилось): каталог данных `~/Library/Application Support/AnnaSeed`; автозапуск пишет `~/Library/LaunchAgents/com.annaseed.launcher.plist`; один экземпляр — `annaseed.lock` + `flock`; трей в главном потоке (значок в строке меню, без значка в Dock); выбор папки — нативный диалог `osascript`; системный язык — `AppleLocale` / `AppleLanguages`.
+- Новый `build_mac.sh` (PyInstaller → `dist/AnnaSeed.app` + zip) и `.github/workflows/build-macos.yml` для облачной сборки; `AnnaSeed.spec` стал кроссплатформенным (в macOS собирается `BUNDLE`); `requirements.txt` добавляет `pyobjc-framework-Cocoa` (только darwin); `build.ps1` собирает по spec.
+- Новый `tests/test_platform.py` (17 офлайн-тестов): каталог данных, plist LaunchAgent, flock, экранирование osascript, определение языка macOS, отрисовка справки CLI.
+- Справка `--data-dir` зависит от платформы; `app/buildInfo` возвращает реальную `platform`; User-Agent `AnnaSeed/0.5`.
+- Примечание: macOS ещё не проверялся на реальном устройстве — см. «Известные ограничения».
 
 ## v0.4.0
 
@@ -275,7 +283,7 @@ python tests/test_api.py http://127.0.0.1:8765         # сначала запу
 python tests/test_restart.py http://127.0.0.1:8765 phase1   # затем phase2
 ```
 
-### Проверено (2026-12-26, Windows / Python 3.12 / libtorrent 2.1.3)
+### Проверено (2026-12-28, Windows / Python 3.12 / libtorrent 2.1.3)
 
 - `test_selector.py`: все 5 стратегий × 2 области проходят; `exclude` работает.
 - `test_api.py` (dev + exe): без согласия старт отклоняется; цепочка настройки/рекомендации/старт/удаление/выход проходит; реальный magnet получил метаданные за 3 с и дошёл до 66%.
@@ -287,6 +295,7 @@ python tests/test_restart.py http://127.0.0.1:8765 phase1   # затем phase2
 - exe v0.3.0 с недействительным прокси (полностью офлайн): база загружается, рекомендации работают, PBH-сервис запускается, отвечают version / buildInfo / login / torrents.
 - v0.4.0 (exe v0.4.0, 37 366 147 байт, SHA-256 `5a284f10a01ca46901264b58ab1426306456d3d48fd65d62edde7d6532c9eca2`): `tests/test_i18n.py` проходит (247 ключей × 3 языка, совпадение плейсхолдеров, отсутствие CJK в en/ru, рендер страниц zh/en/ru, смена языка); `--help` exe проверен на en/ru/zh (при перенаправлении вывода — UTF-8, кириллица/иероглифы без искажений); `--version` печатает `0.4.0`; дымовой тест exe 24/24: запуск с `ANNASEED_LANG=en` → английский заголовок/`<html lang>`/I18N и отсутствие CJK в теле; `/api/state` отдаёт `lang=en` и английские стратегии/области/источник; переключение на `lang=ru` возвращает `lang_changed=true` и русскую страницу; `/api/start` без согласия возвращает ошибку на русском; совместимые с PBH version/login/torrents работают; возврат на `zh` восстанавливает китайский; `/api/quit` корректно завершает работу и удаляет `runtime.json`.
 - Примечание: собственные подписи argparse (`usage:`, `options:`, `-h, --help`) берутся из gettext Python и зависят от локали ОС, а не от `ANNASEED_LANG`; все строки AnnaSeed (описание, справка по каждой опции) локализованы.
+- v0.5.0 (exe `dist\AnnaSeed.exe`, 37 389 141 байт, SHA-256 `633a5b9bb580e3e7b4facd6155a303daf64ec3318494fe8ad6dd019b9b0850ef`, собран по кроссплатформенному `AnnaSeed.spec`): `python -m unittest discover -s tests` → 42 теста проходят (2 теста flock пропущены в Windows, как и ожидалось); `tests/test_platform.py` 17 тестов (каталог данных macOS, содержимое/запись/удаление plist LaunchAgent, `autostart_argv`, блокировка `flock`, экранирование/отмена `osascript`, определение `AppleLocale`/`AppleLanguages`, трёхъязычная справка `--data-dir`); exe `--version` печатает `0.5.0`; дымовой тест: `/api/state` отдаёт `version=0.5.0`, `lang=zh`, `/api/v2/app/buildInfo` возвращает `platform=Windows`. **На реальном Mac / `.app` не проверялось** (см. ниже).
 
 **Не проверено / известные ограничения**
 

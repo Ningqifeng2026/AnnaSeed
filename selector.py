@@ -43,7 +43,7 @@ def _baseline_path():
 
 
 def _fetch_url(url, timeout=10):
-    req = urllib.request.Request(url, headers={"User-Agent": "AnnaSeed/0.3", "Accept": "application/json"})
+    req = urllib.request.Request(url, headers={"User-Agent": "AnnaSeed/0.5", "Accept": "application/json"})
     with urllib.request.urlopen(req, timeout=timeout) as resp:
         blob = resp.read()
     parsed = json.loads(blob.decode("utf-8"))

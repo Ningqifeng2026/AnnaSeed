@@ -73,7 +73,7 @@ class TorrentEngine:
             "active_limit": 1000000,
             "active_downloads": 1000000,
             "active_checking": 16,
-            "user_agent": "AnnaSeed/0.4",
+            "user_agent": "AnnaSeed/0.5",
         })
 
     def tr(self, key, **kw):

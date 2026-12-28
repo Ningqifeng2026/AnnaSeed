@@ -762,7 +762,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def version_string(self):
         ver = getattr(self.app, "version", "") if self.app is not None else ""
-        return "AnnaSeed/%s" % (ver or "0.4")
+        return "AnnaSeed/%s" % (ver or "0.5")
 
     def _send(self, code, body, ctype="application/json; charset=utf-8"):
         if isinstance(body, str):
