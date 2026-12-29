@@ -280,7 +280,7 @@ annaseed/
 │   ├─ test_platform.py   macOS / Windows / Linux 适配（数据目录、自启 plist、文件锁、osascript，离线）
 │   └─ test_port_open.py  端口可达性正例验证（本机开临时监听再外部探测）
 ├─ docs/           界面截图 + GitHub Pages 主页（index.html，三语）+ 社交预览图 + tutorials/ 社区教程 + badges/ 自托管徽章
-├─ tools/make_badges.py  生成 docs/badges/*.svg（release/downloads/stars 从 GitHub API 读取，发版时运行）
+├─ tools/make_badges.py  生成 docs/badges/*.svg（release/downloads/stars 从 GitHub API 读取，发版时运行；`.github/workflows/badges.yml` 每天自动刷新）
 ├─ .github/workflows/build-macos.yml  macOS 云端打包（手动触发或推 v* 标签）
 ├─ .gitignore
 ├─ LICENSE         MIT

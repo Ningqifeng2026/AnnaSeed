@@ -259,7 +259,7 @@ annaseed/
 │   ├─ test_platform.py   адаптация macOS / Windows / Linux (каталог данных, plist автозапуска, файловая блокировка, osascript; офлайн)
 │   └─ test_port_open.py  положительная проверка доступности порта (локальный слушатель + внешняя проверка)
 ├─ docs/            скриншоты + главная страница GitHub Pages (index.html, трёхъязычная) + превью для соцсетей + tutorials/ руководства сообщества + badges/ собственные бейджи
-├─ tools/make_badges.py  генерация docs/badges/*.svg (release/downloads/stars из GitHub API; запускать при релизе)
+├─ tools/make_badges.py  генерация docs/badges/*.svg (release/downloads/stars из GitHub API; запускать при релизе, также обновляется ежедневно через `.github/workflows/badges.yml`)
 ├─ .github/workflows/build-macos.yml  облачная сборка для macOS (вручную или по тегам v*)
 ├─ .gitignore
 ├─ LICENSE         MIT

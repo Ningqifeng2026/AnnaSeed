@@ -259,7 +259,7 @@ annaseed/
 │   ├─ test_platform.py   macOS / Windows / Linux adaptation (data dir, autostart plist, file lock, osascript; offline)
 │   └─ test_port_open.py  positive port-reachability check (local listener + external probe)
 ├─ docs/            screenshots + GitHub Pages homepage (index.html, trilingual) + social preview + tutorials/ community guides + badges/ self-hosted badges
-├─ tools/make_badges.py  generate docs/badges/*.svg (release/downloads/stars from the GitHub API; run at release time)
+├─ tools/make_badges.py  generate docs/badges/*.svg (release/downloads/stars from the GitHub API; run at release time, also refreshed daily by `.github/workflows/badges.yml`)
 ├─ .github/workflows/build-macos.yml  cloud macOS build (manual or on v* tags)
 ├─ .gitignore
 ├─ LICENSE         MIT

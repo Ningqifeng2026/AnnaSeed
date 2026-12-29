@@ -100,7 +100,7 @@ bash build_mac.sh        # 或云端：GitHub Actions 的 build-macos 工作流
 
 ## 发版流程
 
-1. 改 `app.py` 的 `VERSION`（和 `engine.py` 的 `user_agent`）、`CHANGELOG.md`、三份 README、`docs/index.html` 的版本号；运行 `python tools/make_badges.py` 更新 `docs/badges/*.svg`（release/downloads/stars 从 GitHub API 读取；断网用 `--offline`）。
+1. 改 `app.py` 的 `VERSION`（和 `engine.py` 的 `user_agent`）、`CHANGELOG.md`、三份 README、`docs/index.html` 的版本号；运行 `python tools/make_badges.py` 更新 `docs/badges/*.svg`（release/downloads/stars 从 GitHub API 读取；断网用 `--offline`；`.github/workflows/badges.yml` 每天自动刷新，数值变了才提交）。
 2. `python -m unittest discover -s tests -v` 全过。
 3. 打包（命令见上），记录 `dist\AnnaSeed.exe` 大小与 SHA-256。
 4. exe 冒烟（离线，`ANNASEED_LANG=en/ru/zh`）：`--version`、`--help`、启动、页面、`/api/state`、切语言、未同意报错、PBH 接口、`/api/quit` 清理 `runtime.json`。

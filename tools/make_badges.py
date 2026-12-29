@@ -9,7 +9,11 @@ Usage:
     python tools/make_badges.py            # fetch live stats from GitHub API
     python tools/make_badges.py --offline  # keep current values, only re-render
 
-Run this at every release (release tag / downloads / stars change).
+Run this at every release, and it also runs automatically every day via
+.github/workflows/badges.yml (commits docs/badges/*.svg only when values change).
+
+Text widths come from a hard-coded Verdana 11px table (no Pillow / system font
+needed), so Windows, macOS and the Linux CI runner produce byte-identical SVGs.
 """
 import io
 import json
@@ -35,32 +39,37 @@ BADGES = [
 FALLBACK = {"release": "v0.5.0", "downloads": "0", "stars": "0"}
 
 
-def _font():
-    from PIL import ImageFont
-    for name in ("verdana.ttf", "DejaVuSans.ttf", "arial.ttf"):
-        try:
-            return ImageFont.truetype(name, 11)
-        except Exception:
-            continue
-    return ImageFont.load_default()
+# Verdana 11px advance widths (measured once), used instead of a font library so
+# the output does not depend on which fonts the machine running this has.
+WIDTHS = {
+    " ": 4.0, "!": 4.0, '"': 5.0, "#": 9.0, "$": 7.0, "%": 12.0, "&": 8.0, "'": 3.0,
+    "(": 5.0, ")": 5.0, "*": 7.0, "+": 9.0, ",": 4.0, "-": 5.0, ".": 4.0, "/": 5.0,
+    "0": 7.0, "1": 7.0, "2": 7.0, "3": 7.0, "4": 7.0, "5": 7.0, "6": 7.0, "7": 7.0,
+    "8": 7.0, "9": 7.0, ":": 5.0, ";": 5.0, "<": 9.0, "=": 9.0, ">": 9.0, "?": 6.0,
+    "@": 11.0, "A": 8.0, "B": 8.0, "C": 8.0, "D": 8.0, "E": 7.0, "F": 6.0, "G": 9.0,
+    "H": 8.0, "I": 5.0, "J": 5.0, "K": 8.0, "L": 6.0, "M": 9.0, "N": 8.0, "O": 9.0,
+    "P": 7.0, "Q": 9.0, "R": 8.0, "S": 8.0, "T": 7.0, "U": 8.0, "V": 8.0, "W": 11.0,
+    "X": 8.0, "Y": 7.0, "Z": 8.0, "[": 5.0, "\\": 5.0, "]": 5.0, "^": 9.0, "_": 7.0,
+    "`": 7.0, "a": 7.0, "b": 7.0, "c": 6.0, "d": 7.0, "e": 7.0, "f": 4.0, "g": 7.0,
+    "h": 7.0, "i": 3.0, "j": 4.0, "k": 7.0, "l": 3.0, "m": 11.0, "n": 7.0, "o": 7.0,
+    "p": 7.0, "q": 7.0, "r": 5.0, "s": 6.0, "t": 4.0, "u": 7.0, "v": 7.0, "w": 9.0,
+    "x": 7.0, "y": 7.0, "z": 6.0, "{": 7.0, "|": 5.0, "}": 7.0, "~": 9.0,
+}
 
 
-def _tw(font, text):
-    try:
-        return float(font.getlength(text))
-    except Exception:
-        return len(text) * 6.5
+def _tw(text):
+    return float(sum(WIDTHS.get(ch, 7.0) for ch in text))
 
 
-def make_svg(label, value, color, font):
-    lw = int(round(_tw(font, label) + 10))
-    vw = int(round(_tw(font, value) + 10))
+def make_svg(label, value, color, font=None):
+    lw = int(round(_tw(label) + 10))
+    vw = int(round(_tw(value) + 10))
     w = lw + vw
     # shields.io flat-square look: 20px tall, #555 label, colored value, white text
     lx = lw / 2.0
     vx = lw + vw / 2.0
-    label_len = _tw(font, label)
-    value_len = _tw(font, value)
+    label_len = _tw(label)
+    value_len = _tw(value)
     return (
         '<svg xmlns="http://www.w3.org/2000/svg" width="{w}" height="20" role="img" aria-label="{alt}">'
         '<title>{alt}</title>'
@@ -77,10 +86,18 @@ def make_svg(label, value, color, font):
              lx=lx, vx=vx, ll=label_len, vl=value_len, label=label, value=value)
 
 
+def _headers():
+    h = {"User-Agent": "AnnaSeed-badges", "Accept": "application/vnd.github+json"}
+    token = os.environ.get("GITHUB_TOKEN") or os.environ.get("GH_TOKEN")
+    if token:
+        h["Authorization"] = "Bearer %s" % token
+    return h
+
+
 def fetch_stats(timeout=20):
     out = {}
     req = urllib.request.Request("https://api.github.com/repos/%s/releases?per_page=100" % REPO,
-                                 headers={"User-Agent": "AnnaSeed-badges", "Accept": "application/vnd.github+json"})
+                                 headers=_headers())
     with urllib.request.urlopen(req, timeout=timeout) as r:
         rels = json.loads(r.read().decode("utf-8"))
     rels = [x for x in rels if not x.get("draft") and not x.get("prerelease")]
@@ -89,7 +106,7 @@ def fetch_stats(timeout=20):
     total = sum(int(a.get("download_count", 0)) for rel in rels for a in rel.get("assets", []))
     out["downloads"] = str(total)
     req = urllib.request.Request("https://api.github.com/repos/%s" % REPO,
-                                 headers={"User-Agent": "AnnaSeed-badges", "Accept": "application/vnd.github+json"})
+                                 headers=_headers())
     with urllib.request.urlopen(req, timeout=timeout) as r:
         repo = json.loads(r.read().decode("utf-8"))
     out["stars"] = str(repo.get("stargazers_count", 0))
@@ -119,10 +136,9 @@ def main():
         except Exception as e:  # noqa: BLE001
             print("WARN: GitHub API failed (%r), keeping current values" % (e,), file=sys.stderr)
     os.makedirs(OUT, exist_ok=True)
-    font = _font()
     for label, value, color, fn in BADGES:
         v = value if value is not None else vals.get(label, FALLBACK.get(label, ""))
-        svg = make_svg(label, v, color, font)
+        svg = make_svg(label, v, color)
         with io.open(os.path.join(OUT, fn), "w", encoding="utf-8", newline="\n") as f:
             f.write(svg)
         print("%-10s -> %-16s (%s)" % (label, v, os.path.join("docs", "badges", fn)))
